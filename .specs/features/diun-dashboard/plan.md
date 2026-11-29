@@ -112,6 +112,8 @@ Auth answers `403`.
 | 6. Summary contract read by Homepage | `GET /api/summary` → `{ "pending": int, "updatable_now": int, "breaking": int, "oldest_days": int, "oldest_container": string \| null, "attention": int }`; token in env `SUMMARY_TOKEN`, read-only | reusing the session cookie - Homepage cannot log in |
 | 5. Diun notice contract | Diun webhook notifier, method `POST`, header `X-Diun-Secret: <DIUN_WEBHOOK_SECRET>` | Diun script notifier writing a file the runner tails - unauthenticated and invisible to the web side |
 
+- Added in the build: `update_request.from_version` (text, nullable) keeps the version installed when the request was made, so "Histórico" shows `<from> → <to>` after the inventory has moved on
+- Added in the build: env `BACKUP_DIR` (default `/home/guilherme/diun-dashboard/backups`) and `DASHBOARD_HOST` (default `updates.dosk-homelab.com.br`, the Traefik host and the Diun webhook endpoint)
 - Nothing else in this change is hard to reverse
 
 ## Criteria

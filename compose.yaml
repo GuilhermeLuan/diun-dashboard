@@ -1,0 +1,55 @@
+name: diun-dashboard
+
+# One image, two containers (AD-001): `web` faces Traefik and never sees Docker;
+# `runner` holds the socket and publishes nothing.
+services:
+  web:
+    build: .
+    image: diun-dashboard:local
+    container_name: diun-dashboard-web
+    command: ["npm", "start"]
+    env_file: .env
+    environment:
+      DB_PATH: /data/diun-dashboard.db
+      BETTER_AUTH_URL: https://${DASHBOARD_HOST:-updates.dosk-homelab.com.br}
+    volumes:
+      - data:/data
+    networks:
+      - proxy-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-network"
+      - "traefik.http.routers.diun-dashboard.rule=Host(`${DASHBOARD_HOST:-updates.dosk-homelab.com.br}`)"
+      - "traefik.http.routers.diun-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.diun-dashboard.tls=true"
+      - "traefik.http.routers.diun-dashboard.tls.certresolver=letsencrypt"
+      - "traefik.http.services.diun-dashboard.loadbalancer.server.port=3000"
+      - "diun.enable=false"
+    restart: unless-stopped
+
+  runner:
+    image: diun-dashboard:local
+    container_name: diun-dashboard-runner
+    command: ["npm", "run", "runner"]
+    env_file: .env
+    environment:
+      DB_PATH: /data/diun-dashboard.db
+      DASHBOARD_PROJECT: diun-dashboard
+      BACKUP_DIR: /home/guilherme/diun-dashboard/backups
+    volumes:
+      - data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      # same path inside and out: compose labels and backup mounts carry host paths
+      - /home/guilherme:/home/guilherme
+    labels:
+      - "diun.enable=false"
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  data:
+
+networks:
+  proxy-network:
+    external: true

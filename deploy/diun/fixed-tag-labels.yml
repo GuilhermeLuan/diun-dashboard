@@ -1,0 +1,7 @@
+# Add to each fixed-tag service so Diun reports new version tags, not only new digests.
+# Services on init01 today: immich-server, immich-machine-learning (immich),
+# core and periphery (komodo), opencloud (opencloud-compose).
+labels:
+  - "diun.watch_repo=true"
+  - "diun.sort_tags=semver"
+  - "diun.include_tags=^v?\\d+\\.\\d+\\.\\d+$"
