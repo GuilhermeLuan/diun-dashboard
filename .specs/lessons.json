@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 7,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "weak_test::when a worker writes a done status that a ui polls refresh derived state before writing done and test that order rather than flipping both at once",
+      "text": "When a worker writes a done status that a UI polls, refresh derived state before writing done, and test that order rather than flipping both at once.",
+      "signal": "weak_test",
+      "scope": "runner",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C39 (runner)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-002",
+      "key": "spec_deviation::compose image tags can be var interpolations never rewrite them by splitting on the last colon",
+      "text": "Compose image tags can be ${VAR} interpolations; never rewrite them by splitting on the last colon.",
+      "signal": "spec_deviation",
+      "scope": "runner",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C32 (runner)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-003",
+      "key": "weak_test::a tie break test needs a case where the two candidate sort keys disagree or it passes for either key",
+      "text": "A tie-break test needs a case where the two candidate sort keys disagree, or it passes for either key.",
+      "signal": "weak_test",
+      "scope": "rules",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C23 (rules)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-004",
+      "key": "weak_test::keep limits and comparisons in a pure function the tests call at the boundary not behind a fake that throws a ready made error",
+      "text": "Keep limits and comparisons in a pure function the tests call at the boundary, not behind a fake that throws a ready-made error.",
+      "signal": "weak_test",
+      "scope": "runner",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C35 (runner)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-005",
+      "key": "spec_precision_gap::check every value a binding capture draws against the criteria before approval a criterion that renders differently from the capture surfaces only at verification",
+      "text": "Check every value a binding capture draws against the criteria before approval; a criterion that renders differently from the capture surfaces only at verification.",
+      "signal": "spec_precision_gap",
+      "scope": "plan",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "AC21 (plan)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-006",
+      "key": "ac_gap::a retry rule tied to a schedule must not also run on the idle tick rate limited apis turn that into an outage",
+      "text": "A retry rule tied to a schedule must not also run on the idle tick; rate-limited APIs turn that into an outage.",
+      "signal": "ac_gap",
+      "scope": "runner",
+      "status": "candidate",
+      "features": [
+        "diun-dashboard"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C47 (runner)"
+      ],
+      "created": "2026-11-29T17:57:24Z",
+      "last_seen": "2026-11-29T17:57:24Z"
+    }
+  ]
+}
