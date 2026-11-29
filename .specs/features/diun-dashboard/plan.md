@@ -114,6 +114,7 @@ Auth answers `403`.
 
 - Added in the build: `update_request.from_version` (text, nullable) keeps the version installed when the request was made, so "Histórico" shows `<from> → <to>` after the inventory has moved on
 - Added in the build: env `BACKUP_DIR` (default `/home/guilherme/diun-dashboard/backups`) and `DASHBOARD_HOST` (default `updates.dosk-homelab.com.br`, the Traefik host and the Diun webhook endpoint)
+- Added after deploy: versions compare on up to four numeric parts after dropping `release-`, LinuxServer's `-ls<n>` and anything after `_`, so `6.4.4.10685-ls321` meets the GitHub tag `v6.4.4.10685`; a `no_range` analysis is retried on each inventory run like `fetch_failed`
 - Nothing else in this change is hard to reverse
 
 ## Criteria

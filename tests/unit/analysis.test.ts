@@ -40,3 +40,9 @@ describe("analysis rules", () => {
     });
   });
 });
+
+test("C42 selects the release range", () => {
+  const rel = (tag_name: string, prerelease = false) => ({ tag_name, body: tag_name, prerelease, draft: false });
+  const picked = selectReleases([rel("v6.4.6.10800"), rel("v6.4.5.10700"), rel("v6.5.0.10900", true), rel("v6.4.4.10685")], "6.4.4.10685-ls321", "digest:abc");
+  expect(picked.map((r) => r.tag_name)).toEqual(["v6.4.6.10800", "v6.4.5.10700"]);
+});

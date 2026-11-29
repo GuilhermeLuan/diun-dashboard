@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { buildBoard } from "@/lib/candidates";
 import { selectReleases, verifyVerdict, type Release } from "@/lib/analysis";
+import { parseVersion } from "@/lib/versions";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -42,9 +43,10 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     const key = { notesRepo: c.notesRepo, fromVersion: c.version, toVersion: row.candidate.toVersion };
     const prior = existing.find((a) => a.notesRepo === key.notesRepo && a.fromVersion === key.fromVersion && a.toVersion === key.toVersion);
     // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
-    if (prior && (prior.reason !== "fetch_failed" || !opts.retryFailed)) continue;
+    // no_range is retried too: it costs one GitHub call and no model call, and the release may appear later
+    if (prior && (!["fetch_failed", "no_range"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
     let result: Partial<typeof releaseAnalysis.$inferInsert>;
-    const versionKnown = !!c.version && c.versionSource !== "commit";
+    const versionKnown = !!c.version && c.versionSource !== "commit" && !!parseVersion(c.version);
     if (!c.notesRepo) result = { verdict: "unknown", reason: "no_notes_repo" };
     else if (!versionKnown) result = { verdict: "unknown", reason: "no_range" };
     else {

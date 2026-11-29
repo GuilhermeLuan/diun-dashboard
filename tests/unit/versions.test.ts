@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { notesRepoFor, resolveVersion, safeNotesRepo, splitImage, tagKind, updatability } from "@/lib/versions";
+import { compareVersions, notesRepoFor, parseVersion, resolveVersion, safeNotesRepo, splitImage, tagKind, updatability } from "@/lib/versions";
 
 describe("versions", () => {
   test("C9 resolves version in order", async () => {
@@ -54,4 +54,17 @@ test("C11 sanitises notes repo", () => {
   // the plan allows `.` on both sides of the slash
   expect(safeNotesRepo("https://github.com/my.org/repo")).toBe("my.org/repo");
   expect(safeNotesRepo("a/../b")).toBeNull();
+});
+
+test("C42 selects the release range", () => {
+  // LinuxServer, four-part and qBittorrent versions compare like the GitHub tags they come from
+  expect(parseVersion("6.4.4.10685-ls321")).toEqual([6, 4, 4, 10685]);
+  expect(parseVersion("v1.6.2-ls368")).toEqual([1, 6, 2, 0]);
+  expect(parseVersion("5.3.0_v2.1.2-ls484")).toEqual([5, 3, 0, 0]);
+  expect(parseVersion("release-5.3.1")).toEqual([5, 3, 1, 0]);
+  expect(parseVersion("v3.5.0-rc.1")).toBeNull();
+  expect(parseVersion("845243d")).toBeNull();
+  expect(compareVersions("v6.4.5.10700", "6.4.4.10685-ls321")).toBeGreaterThan(0);
+  expect(compareVersions("v6.4.4.10685", "6.4.4.10685-ls321")).toBe(0);
+  expect(compareVersions("release-5.3.1", "5.3.0_v2.1.2-ls484")).toBeGreaterThan(0);
 });

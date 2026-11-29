@@ -83,15 +83,21 @@ export function updatability(c: {
 }
 
 /** Semver-ish parse; null for pre-releases and non-versions. */
+/**
+ * Numeric parts of a release version, up to four (`6.4.4.10685`), or null for pre-releases and non-versions.
+ * Packaging noise is dropped first: a `release-` prefix (qBittorrent's tags), LinuxServer's `-ls<n>` build
+ * suffix, and anything after `_` (`5.3.0_v2.1.2` is qBittorrent plus its libtorrent).
+ */
 export function parseVersion(v: string): number[] | null {
-  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(v.trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
+  const core = v.trim().replace(/^release-/i, "").replace(/-ls\d+$/, "").split("_")[0];
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(core);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0), Number(m[4] ?? 0)] : null;
 }
 
 export function compareVersions(a: string, b: string): number {
   const pa = parseVersion(a);
   const pb = parseVersion(b);
   if (!pa || !pb) return NaN;
-  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  for (let i = 0; i < 4; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
   return 0;
 }
