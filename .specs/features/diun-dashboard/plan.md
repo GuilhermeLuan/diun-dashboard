@@ -115,6 +115,7 @@ Auth answers `403`.
 - Added in the build: `update_request.from_version` (text, nullable) keeps the version installed when the request was made, so "Histórico" shows `<from> → <to>` after the inventory has moved on
 - Added in the build: env `BACKUP_DIR` (default `/home/guilherme/diun-dashboard/backups`) and `DASHBOARD_HOST` (default `updates.dosk-homelab.com.br`, the Traefik host and the Diun webhook endpoint)
 - Added after deploy: versions compare on up to four numeric parts after dropping `release-`, LinuxServer's `-ls<n>` and anything after `_`, so `6.4.4.10685-ls321` meets the GitHub tag `v6.4.4.10685`; a `no_range` analysis is retried on each inventory run like `fetch_failed`
+- Added after deploy: an image `ghcr.io/<owner>/<name>` with no source label gets `notes_repo` `<owner>/<name>`
 - Nothing else in this change is hard to reverse
 
 ## Criteria
@@ -207,7 +208,7 @@ Each candidate shows whether its release notes break something, and a breaking o
 43. IF DeepSeek's `excerpt` is not a literal substring of the fetched notes THEN the system SHALL store verdict `unknown` with reason `unverified_excerpt`
 44. WHEN Guilherme uses "Revisar e atualizar" on a `breaking` row THEN the system SHALL show the dialog in `.specs/features/diun-dashboard/captures/confirm-breaking.png`, with "Atualizar mesmo assim" disabled until `Li o trecho e já ajustei o que for preciso` is checked, and "Cancelar" closing it with nothing queued
 45. WHEN Guilherme uses "Atualizar" on a row whose verdict is `unknown` or not yet analysed THEN the system SHALL show the same dialog with the badge `Inconclusivo` or `Analisando…` and, in place of the excerpt, the reason sentence of criterion 46
-46. The system SHALL show for `unknown`: `Versão instalada desconhecida` (`no_range`), `Sem repositório de notas` (`no_notes_repo`), `Análise falhou, tentaremos de novo` (`fetch_failed`), `Análise inconclusiva` (`unverified_excerpt`); and make no DeepSeek call for `no_range` or `no_notes_repo`
+46. The system SHALL show for `unknown`: `Versão instalada desconhecida` (`no_range`), `Sem repositório de notas` (`no_notes_repo`), `Análise falhou, tentaremos de novo` (`fetch_failed`), `Análise inconclusiva` (`unverified_excerpt`), `Só há pre-releases novas (canal de testes)` (`prerelease_only`); and make no DeepSeek call for `no_range`, `no_notes_repo` or `prerelease_only`. A range with no newer release at all is a rebuild of the same app version and is `safe` with the summary `Mesma versão do app (<version>); só a imagem foi refeita.`, also without a DeepSeek call
 47. IF GitHub or DeepSeek fails or takes longer than 60 s THEN the system SHALL store `unknown` with reason `fetch_failed` and retry it on the next inventory run
 48. The system SHALL never refuse or delay an update because of a verdict; only the extra confirmation of criteria 44-45 differs
 49. WHEN a request is confirmed from the dialog THEN the system SHALL store the shown analysis in `update_request.analysis_id`

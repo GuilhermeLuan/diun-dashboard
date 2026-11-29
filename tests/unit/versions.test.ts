@@ -68,3 +68,10 @@ test("C42 selects the release range", () => {
   expect(compareVersions("v6.4.4.10685", "6.4.4.10685-ls321")).toBe(0);
   expect(compareVersions("release-5.3.1", "5.3.0_v2.1.2-ls484")).toBeGreaterThan(0);
 });
+
+test("C11 sanitises notes repo", () => {
+  // ghcr.io/<owner>/<name> without a source label maps to that GitHub repo; deeper paths do not
+  expect(notesRepoFor("ghcr.io/alexta69/metube", {}, {})).toBe("alexta69/metube");
+  expect(notesRepoFor("ghcr.io/a/b/c", {}, {})).toBeNull();
+  expect(notesRepoFor("ghcr.io/alexta69/metube", { "org.opencontainers.image.source": "https://github.com/x/y" }, {})).toBe("x/y");
+});

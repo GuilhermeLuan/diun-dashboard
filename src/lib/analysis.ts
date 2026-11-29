@@ -19,6 +19,7 @@ export const UNKNOWN_REASON_TEXT: Record<string, string> = {
   no_notes_repo: "Sem repositório de notas",
   fetch_failed: "Análise falhou, tentaremos de novo",
   unverified_excerpt: "Análise inconclusiva",
+  prerelease_only: "Só há pre-releases novas (canal de testes)",
 };
 
 /** The excerpt counts only when it is literally in the notes (Key decision 3). */

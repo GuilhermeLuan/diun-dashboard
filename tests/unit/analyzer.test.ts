@@ -94,3 +94,26 @@ describe("release analyzer", () => {
     }
   });
 });
+
+describe("release analyzer, no new release", () => {
+  const sonarr = (releases: { tag_name: string; prerelease: boolean }[]) => {
+    const db = tempDb();
+    addContainer(db, { name: "sonarr", repo: "lscr.io/linuxserver/sonarr", notesRepo: "Sonarr/Sonarr", version: "4.0.20.3014-ls329", versionSource: "label", digest: "sha256:old" });
+    db.insert(updateEvent).values({ receivedAt: now, status: "update", image: "lscr.io/linuxserver/sonarr:latest", digest: "sha256:new" }).run();
+    const calls: string[] = [];
+    const fn: Fetch = async (url) => { calls.push(String(url)); return Response.json(releases.map((r) => ({ ...r, body: "x" }))); };
+    return { db, fn, calls };
+  };
+
+  test("C46 skips the model without a range or notes repo", async () => {
+    // only a rebuild of the installed app version: safe, no model call
+    const a = sonarr([{ tag_name: "v4.0.20.3014", prerelease: false }, { tag_name: "v4.0.19.2900", prerelease: false }]);
+    expect(await analyzePending(a.db, a.fn, now)).toBe(0);
+    expect(a.calls.some((u) => u.includes("deepseek"))).toBe(false);
+    expect(a.db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "safe", reason: null, summary: "Mesma versão do app (4.0.20.3014-ls329); só a imagem foi refeita." });
+    // newer builds exist only as pre-releases: unknown, still no model call
+    const b = sonarr([{ tag_name: "v5.0.0.3041", prerelease: true }, { tag_name: "v4.0.20.3014", prerelease: false }]);
+    expect(await analyzePending(b.db, b.fn, now)).toBe(0);
+    expect(b.db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason: "prerelease_only" });
+  });
+});

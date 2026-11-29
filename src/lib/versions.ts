@@ -64,7 +64,9 @@ export function safeNotesRepo(value: string | undefined | null): string | null {
 }
 
 export function notesRepoFor(repo: string, labels: Record<string, string>, upstreams: Record<string, string>): string | null {
-  return upstreams[repo] ?? safeNotesRepo(labels["org.opencontainers.image.source"]);
+  // a ghcr.io/<owner>/<name> image is published from github.com/<owner>/<name>
+  const ghcr = /^ghcr\.io\/([^/]+)\/([^/]+)$/.exec(repo);
+  return upstreams[repo] ?? safeNotesRepo(labels["org.opencontainers.image.source"]) ?? (ghcr ? safeNotesRepo(`${ghcr[1]}/${ghcr[2]}`) : null);
 }
 
 export function updatability(c: {

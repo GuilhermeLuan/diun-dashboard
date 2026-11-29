@@ -30,6 +30,7 @@ describe("analysis rules", () => {
       no_notes_repo: "Sem repositório de notas",
       fetch_failed: "Análise falhou, tentaremos de novo",
       unverified_excerpt: "Análise inconclusiva",
+      prerelease_only: "Só há pre-releases novas (canal de testes)",
     });
   });
 

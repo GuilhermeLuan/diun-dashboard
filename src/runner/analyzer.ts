@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { buildBoard } from "@/lib/candidates";
 import { selectReleases, verifyVerdict, type Release } from "@/lib/analysis";
-import { parseVersion } from "@/lib/versions";
+import { compareVersions, parseVersion } from "@/lib/versions";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -51,8 +51,12 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     else if (!versionKnown) result = { verdict: "unknown", reason: "no_range" };
     else {
       try {
-        const picked = selectReleases(await releasesOf(fetchFn, c.notesRepo), c.version!, row.candidate.toVersion);
-        if (!picked.length) result = { verdict: "unknown", reason: "no_range", releases: "[]" };
+        const all = await releasesOf(fetchFn, c.notesRepo);
+        const picked = selectReleases(all, c.version!, row.candidate.toVersion);
+        const newerPre = all.some((r) => r.prerelease && !r.draft && compareVersions(r.tag_name, c.version!) > 0);
+        if (!picked.length && newerPre) result = { verdict: "unknown", reason: "prerelease_only", releases: "[]" };
+        // no newer release at all: the image was rebuilt around the same app version (LinuxServer's -ls<n>)
+        else if (!picked.length) result = { verdict: "safe", reason: null, summary: `Mesma versão do app (${c.version}); só a imagem foi refeita.`, releases: "[]" };
         else {
           const notes = picked.map((r) => `## ${r.tag_name}\n${r.body ?? ""}`).join("\n\n");
           calls++;
