@@ -246,7 +246,7 @@ Proof: run unit | ✓ C57 readme carries the homepage widget
 ## Handoff
 
 - **Settled mid-build:** none
-- **Dispatched:** none
+- **Dispatched:** Verifier (fresh sub-agent, HEAD 5629980) and screens sub-agent (round 1, HEAD 5629980), 2026-11-29
 - **Boundary:** none closed yet
 - **Abandoned:** none
 - **Walked:** not yet
