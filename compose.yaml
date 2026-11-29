@@ -5,7 +5,7 @@ name: diun-dashboard
 services:
   web:
     build: .
-    image: diun-dashboard:local
+    image: ghcr.io/guilhermeluan/diun-dashboard:${DASHBOARD_TAG:-latest}
     container_name: diun-dashboard-web
     command: ["npm", "start"]
     env_file: .env
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
 
   runner:
-    image: diun-dashboard:local
+    image: ghcr.io/guilhermeluan/diun-dashboard:${DASHBOARD_TAG:-latest}
     container_name: diun-dashboard-runner
     command: ["npm", "run", "runner"]
     env_file: .env

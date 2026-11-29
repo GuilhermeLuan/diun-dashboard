@@ -15,8 +15,11 @@ Both share the SQLite file in the `data` volume.
 ssh init01
 git clone <repo> ~/diun-dashboard && cd ~/diun-dashboard
 cp .env.example .env   # fill ADMIN_EMAIL, ADMIN_PASSWORD, BETTER_AUTH_SECRET, DIUN_WEBHOOK_SECRET, SUMMARY_TOKEN, DEEPSEEK_API_KEY
-docker compose up -d --build
+echo "$GHCR_PAT" | docker login ghcr.io -u GuilhermeLuan --password-stdin   # PAT with read:packages; the package is private
+docker compose pull && docker compose up -d
 ```
+
+CI (`.github/workflows/image.yml`) runs the typecheck and unit tests on every push, then publishes `ghcr.io/guilhermeluan/diun-dashboard` as `latest` and `sha-<short>` from `main`, and `<version>` from `v*` tags. Pin a build with `DASHBOARD_TAG=sha-abc1234` in `.env`; `docker compose up -d --build` still builds locally.
 
 The first start creates the only account from `ADMIN_EMAIL` and `ADMIN_PASSWORD` and refuses to start without them. Sign-up is disabled. Backups land in `~/diun-dashboard/backups`; the two newest per container are kept.
 
