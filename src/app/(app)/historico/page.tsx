@@ -1,0 +1,43 @@
+import { container, db } from "@/lib/db";
+import { HISTORY_LABELS } from "@/lib/analysis";
+import { formatWhen } from "@/lib/time";
+import { titleFor } from "@/lib/candidates";
+import { Badge, type Tone } from "@/components/ui";
+import { PageTitle } from "@/components/page-title";
+import { loadBoard, loadHistory } from "@/server/board";
+
+const TONE: Record<string, Tone> = { updated: "safe", rolled_back: "danger", rollback_unhealthy: "danger", backup_failed: "danger", failed: "danger", no_update: "unknown", refused: "unknown" };
+
+export default function HistoryPage() {
+  const now = new Date();
+  const rows = loadHistory(db());
+  const byName = new Map(db().select().from(container).all().map((c) => [c.name, c]));
+  const { summary } = loadBoard(db(), now);
+  const cols = "grid grid-cols-[130px_150px_190px_170px_150px_minmax(200px,1fr)] items-center gap-4 px-6";
+  return (
+    <main className="mx-auto flex max-w-[1120px] flex-col gap-6 px-4 pt-8 md:px-0">
+      <PageTitle tab="historico" pending={summary.pending} />
+      <section className="overflow-x-auto rounded-[14px] border border-line bg-surface">
+        <div className="min-w-[1060px]">
+          <div className={`${cols} border-b border-line bg-surface-muted py-2.5 text-xs font-medium text-muted`}>
+            <span>Quando</span><span>Serviço</span><span>Versão</span><span>Resultado</span><span>Pedido por</span><span>Detalhe</span>
+          </div>
+          {rows.map((r) => {
+            const c = byName.get(r.container);
+            const outcome = r.outcome ?? (r.status === "running" ? "running" : "queued");
+            return (
+              <div key={r.id} data-testid="history-row" className={`${cols} border-b border-line py-3.5 text-[13px] last:border-b-0`}>
+                <span>{formatWhen(r.requestedAt, now)}</span>
+                <span className="font-semibold">{c ? titleFor(c) : r.container}</span>
+                <span className="font-mono">{r.fromVersion ?? "?"} → {r.targetVersion ?? c?.tag ?? "latest"}</span>
+                <span>{HISTORY_LABELS[outcome] ? <Badge tone={TONE[outcome]}>{HISTORY_LABELS[outcome]}</Badge> : <Badge tone="info">{outcome === "running" ? "Atualizando" : "Na fila"}</Badge>}</span>
+                <span className="text-muted">{r.requestedBy}</span>
+                <span className="text-muted">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </main>
+  );
+}
