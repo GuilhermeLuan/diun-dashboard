@@ -66,7 +66,7 @@ async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
 }
 
 /** What a rollback needs, saved in `previous` before anything is touched so a restarted runner can undo a half-done update. */
-type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; edited: string[] };
+type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; dependents?: string[]; edited: string[] };
 
 const BAK = ".diun-dashboard.bak";
 
@@ -75,6 +75,12 @@ async function rollback(host: Host, r: Recovery) {
   for (const f of r.edited) if (existsSync(`${f}${BAK}`)) copyFileSync(`${f}${BAK}`, f);
   for (const [name, id] of Object.entries(r.images)) await host.tag(id, r.refs[name]);
   await host.compose(r.dir, r.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...r.services]);
+  await recreateDependents(host, r.dir, r.files, r.dependents ?? []);
+}
+
+/** A container on `network_mode: service:<x>` keeps the namespace of the old <x>: it must be recreated, a restart fails. */
+async function recreateDependents(host: Host, dir: string, files: string[], dependents: string[]) {
+  if (dependents.length) await host.compose(dir, files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...dependents]);
 }
 
 const unitOf = (r: Recovery, members: string[]): Unit => ({ dir: r.dir, files: r.files, services: r.services, members: members.map((name) => ({ name })) }) as unknown as Unit;
@@ -132,7 +138,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + target : ref);
     recovery = {
       images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop()! : null,
-      refs: Object.fromEntries(before.map((b) => [b.name, b.ref])), dir: unit.dir, files: unit.files, services: unit.services, edited,
+      refs: Object.fromEntries(before.map((b) => [b.name, b.ref])), dir: unit.dir, files: unit.files, services: unit.services, dependents: unit.dependents, edited,
     };
     save();
     if (fixed) {
@@ -173,13 +179,12 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     if (backup) for (const old of archivesToPrune(await host.listFiles(s.backupDir), req.container)) await host.remove(join(s.backupDir, old));
 
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", ...services]);
-    if (unit.dependents.length) await host.compose(unit.dir, unit.files, ["restart", ...unit.dependents]);
+    await recreateDependents(host, unit.dir, unit.files, unit.dependents);
     const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
     if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous });
 
     restoreFiles();
-    for (const b of before) await host.tag(b.imageId, b.ref);
-    await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...services]);
+    await rollback(host, recovery);
     const back = await healthy(host, unit, s);
     const name = backup ? basename(backup) : "sem backup";
     return await done(back

@@ -138,6 +138,15 @@ Proof: run unit | ✓ C38 rolls back interrupted requests
 **C58** - A `compose up` failing after the stop restores the compose file, retags, recreates and finishes `rolled_back` with the error in `detail` (AC 58)
 Proof: run unit | ✓ C58 rolls back an error after the stop
 
+**C59** - Of five pending rows (safe, safe+queued, safe+rolled_back, breaking, unknown) only the plain safe one is in the batch (AC 59)
+Proof: run unit | ✓ C59 picks the safe rows for the batch button
+
+**C60** - A network dependent is recreated with `--force-recreate` after the update and after the rollback, never `restart`ed (AC 60)
+Proof: run unit | ✓ C60 recreates network dependents
+
+**C61** - With the fixture, `Atualizar 3 seguras` then `Confirmar 3 atualizações` queues sonarr, traefik and radarr and the button leaves (AC 59)
+Proof: run e2e | ✓ C61 batch button queues every safe row
+
 **C39** - A finished request shows on the row: `updated` leaves Pendentes, `rolled_back` shows `Rollback feito` and `Tentar de novo` (AC 39)
 Proof: run e2e | ✓ C39 finished requests update the row
 

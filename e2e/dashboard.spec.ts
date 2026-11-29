@@ -133,3 +133,13 @@ test("C45 unknown verdict opens the dialog with the reason", async ({ page }) =>
   await expect(dialog.getByText("Analisando as release notes…")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
 });
+
+test("C61 batch button queues every safe row", async ({ page }) => {
+  const pending = page.locator("section", { hasText: "ordenado por dias de atraso" });
+  await pending.getByRole("button", { name: "Atualizar 3 seguras" }).click();
+  await pending.getByRole("button", { name: "Confirmar 3 atualizações" }).click();
+  for (const name of ["sonarr", "traefik", "radarr"]) await expect(row(page, name).getByText("Atualizando", { exact: true })).toBeVisible();
+  const queued = fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all().map((r) => r.container).sort();
+  expect(queued).toEqual(["radarr", "sonarr", "traefik"]);
+  await expect(pending.getByRole("button", { name: /seguras$/ })).toHaveCount(0);
+});

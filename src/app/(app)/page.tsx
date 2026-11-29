@@ -2,7 +2,8 @@ import { db } from "@/lib/db";
 import { UNKNOWN_REASON_TEXT } from "@/lib/analysis";
 import { PageTitle } from "@/components/page-title";
 import { ServiceRow, type RowView } from "@/components/service-row";
-import { isBusy, needsAttention, type UnitRow } from "@/lib/candidates";
+import { isBusy, needsAttention, safeBatch, type UnitRow } from "@/lib/candidates";
+import { UpdateSafe } from "@/components/update-safe";
 import { loadBoard } from "@/server/board";
 
 const NOT_UPDATABLE: Record<string, string> = {
@@ -36,12 +37,13 @@ function view(r: UnitRow, actionable: boolean): RowView {
   };
 }
 
-function Card({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function Card({ title, subtitle, action, children }: { title: string; subtitle: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="overflow-hidden rounded-[14px] border border-line bg-surface">
-      <div className="flex flex-wrap items-baseline gap-2 border-b border-line px-4 py-4 md:px-6">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-4 md:px-6">
         <h2 className="text-sm font-semibold">{title}</h2>
         <span className="text-[13px] text-muted">{subtitle}</span>
+        {action}
       </div>
       {children}
     </section>
@@ -69,7 +71,7 @@ export default function DashboardPage() {
         ))}
       </div>
       {board.pending.length ? (
-        <Card title="Pendentes" subtitle="ordenado por dias de atraso">
+        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeBatch(board)} />}>
           {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true)} />)}
         </Card>
       ) : (

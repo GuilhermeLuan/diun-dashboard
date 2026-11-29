@@ -42,7 +42,7 @@ function fakeHost(infos: ContainerInfo[], o: FakeOpts = {}) {
     listContainers: async () => infos,
     compose: async (_d, _f, args) => {
       log.push(`compose ${args.join(" ")}`);
-      if (args.includes("--force-recreate")) phase = "rollback";
+      if (args.includes("--force-recreate") && !args.includes("sidecar")) phase = "rollback";
       else if (o.upError && args[0] === "up") throw new Error(o.upError);
     },
     imageId: async (ref) => (o.pullChanges === false ? (ref.includes("machine") ? "sha256:old-ml" : "sha256:old-server") : `sha256:new-${ref}`),
@@ -234,4 +234,25 @@ describe("update runner, run-time choices", () => {
     expect(backupSizeError(2049, 2048)).toBe("Backup de 2 GB passa do limite de 2 GB; nada mudou.");
     expect(backupSizeError(2458, 2048)).toBe("Backup de 2.4 GB passa do limite de 2 GB; nada mudou.");
   });
+});
+
+test("C60 recreates network dependents", async () => {
+  // qbittorrent on network_mode service:gluetun keeps the old namespace: recreated after the update and after a rollback
+  const s = setup({ fixed: false });
+  const sidecar: ContainerInfo = { id: "c", name: "sidecar", image: "sidecar:latest", imageId: "sha256:side", labels: { ...s.infos[0].labels, "com.docker.compose.service": "sidecar" }, networkMode: "container:a", notesRepo: null, mounts: [] };
+  const infos = [...s.infos, sidecar];
+  const ok = fakeHost(infos);
+  await processRequest(s.db, ok.host, queue(s.db, null), { ...fast, backupDir: s.backupDir });
+  expect(row(s.db).outcome).toBe("updated");
+  expect(ok.log).toContain("compose up -d --no-deps --pull never --force-recreate sidecar");
+  expect(ok.log.some((l) => l.startsWith("compose restart"))).toBe(false);
+
+  const s2 = setup({ fixed: false });
+  const bad = fakeHost([...s2.infos, sidecar], { health: (p) => ({ status: "running", restarting: false, health: p === "new" ? "unhealthy" : "healthy" }) });
+  await processRequest(s2.db, bad.host, queue(s2.db, null), { ...fast, backupDir: s2.backupDir });
+  expect(row(s2.db).outcome).toBe("rolled_back");
+  expect(bad.log.slice(-2)).toEqual([
+    "compose up -d --no-deps --pull never --force-recreate immich-server immich-machine-learning",
+    "compose up -d --no-deps --pull never --force-recreate sidecar",
+  ]);
 });

@@ -105,6 +105,10 @@ const ATTENTION = new Set(["rolled_back", "rollback_unhealthy", "backup_failed",
 export const isBusy = (r: RequestRow | null) => !!r && (r.status === "queued" || r.status === "running");
 export const needsAttention = (r: RequestRow | null) => !!r && r.status === "done" && ATTENTION.has(r.outcome ?? "");
 
+/** Rows "Atualizar seguras" queues: a `safe` verdict, nothing queued or running, and no failed last try. */
+export const safeBatch = (board: Board): string[] =>
+  board.pending.filter((r) => r.analysis?.verdict === "safe" && !isBusy(r.lastRequest) && !needsAttention(r.lastRequest)).map((r) => r.primary.name);
+
 export type Summary = { pending: number; updatable_now: number; breaking: number; oldest_days: number; oldest_container: string | null; attention: number };
 
 export function summarize(board: Board): Summary & { breakingNames: string[]; attentionNote: string | null } {

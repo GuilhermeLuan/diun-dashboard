@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildBoard, candidateFor, headerLine, summarize, type ContainerRow, type EventRow, type RequestRow, type AnalysisRow } from "@/lib/candidates";
+import { buildBoard, candidateFor, headerLine, safeBatch, summarize, type ContainerRow, type EventRow, type RequestRow, type AnalysisRow } from "@/lib/candidates";
 
 const now = new Date("2026-11-29T15:00:00Z");
 const daysAgo = (n: number, h = 0) => new Date(now.getTime() - n * 86_400_000 - h * 3_600_000);
@@ -104,4 +104,16 @@ describe("candidates", () => {
       pending: 0, updatable_now: 0, breaking: 0, oldest_days: 0, oldest_container: null, attention: 0,
     });
   });
+});
+
+test("C59 picks the safe rows for the batch button", () => {
+  const names = ["safe", "busy", "failed", "breaking", "unknown"];
+  const cs = names.map((n) => ctr({ name: n, repo: n, notesRepo: `o/${n}`, version: "1.0.0" }));
+  const events = names.map((n) => ev(`docker.io/library/${n}:latest`, `sha256:${n}-new`, daysAgo(1)));
+  const verdict: Record<string, string> = { safe: "safe", busy: "safe", failed: "safe", breaking: "breaking", unknown: "unknown" };
+  const analyses: AnalysisRow[] = names.map((n, i) => ({ id: 100 + i, notesRepo: `o/${n}`, fromVersion: "1.0.0", toVersion: `digest:${n}-new`.slice(0, 19), verdict: verdict[n], reason: null, excerpt: null, summary: null, releases: null }));
+  const req = (container: string, status: string, outcome: string | null): RequestRow => ({ id: ++id, container, status, outcome, detail: null, requestedAt: now } as RequestRow);
+  const board = buildBoard(cs, events, analyses, [req("busy", "queued", null), req("failed", "done", "rolled_back")], now);
+  expect(board.pending.map((r) => r.analysis?.verdict).filter(Boolean)).toHaveLength(5);
+  expect(safeBatch(board)).toEqual(["safe"]);
 });

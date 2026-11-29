@@ -92,7 +92,7 @@ export function ServiceRow({ row }: { row: RowView }) {
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Badge tone={badge[0]}>{badge[1]}</Badge>
-        <p className="text-[13px] text-muted">{summary}</p>
+        <p title={summary} className="line-clamp-3 text-[13px] text-muted [overflow-wrap:anywhere]">{summary}</p>
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
       </div>
       {row.actionable && (

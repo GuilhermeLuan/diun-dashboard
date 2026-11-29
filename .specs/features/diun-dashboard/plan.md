@@ -234,6 +234,9 @@ Homepage shows the dashboard's four counters as a widget, in the four-block layo
 56. The token SHALL only read the summary: `POST /api/updates` and `GET /api/updates/{id}` with only `X-Summary-Token` answer `401` (AD-004)
 57. The README SHALL carry the Homepage service entry: widget `type: customapi`, `url` to the web container on the internal Docker network, `headers` with `X-Summary-Token`, and mappings `pending` "Pendentes", `breaking` "Breaking", `oldest_days` "Dias de atraso", `attention` "Atenção", all `format: number`
 58. IF a step fails after the unit was stopped THEN the runner SHALL restore the compose file, retag the previous images, recreate the unit and finish `rolled_back` with `detail` `Erro no meio da atualização (<error>); a versão anterior está rodando.` (or `rollback_unhealthy`)
+59. The "Pendentes" card header SHALL show the button `Atualizar <n> seguras` (`segura` for 1) when <n> pending rows have a `safe` verdict, no request `queued` or `running` and no failed last request; the first click turns it into `Confirmar <n> atualizações` with `Cancelar`, the second queues each of those rows through `POST /api/updates` (user, after deploy: "quero um botao para aplicar todas doas as atualizacoes que estao verdes, sem breaking changes")
+60. WHEN a unit has containers on its network (`network_mode: service:<x>` or `container:<id>`) THEN the runner SHALL recreate them (`up -d --no-deps --pull never --force-recreate`) after the update and after a rollback; a `restart` keeps the old namespace and fails
+61. IF a row summary or history detail is longer than 3 lines THEN the page SHALL cut it at 3 lines, break inside long ids, and carry the full text in `title` (user, after deploy: "olha como um texto grande fica")
 
 ## Out of scope
 

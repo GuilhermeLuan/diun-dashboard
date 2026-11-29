@@ -43,7 +43,8 @@ export default function HistoryPage() {
                 <span className="flex items-center gap-1.5 font-mono">{r.fromVersion ?? "?"}<Arrow />{toVersion(r, c?.tag)}</span>
                 <span><Badge tone={TONE[outcome] ?? "unknown"}>{HISTORY_LABELS[outcome] ?? outcome}</Badge></span>
                 <span className="text-muted">{displayName(r.requestedBy)}</span>
-                <span className="text-muted">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
+                {/* docker errors carry 64-char ids with no spaces: break anywhere, show 3 lines, the rest on hover */}
+                <span title={r.detail ?? undefined} className="line-clamp-3 text-muted [overflow-wrap:anywhere]">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
               </div>
             );
           })}
