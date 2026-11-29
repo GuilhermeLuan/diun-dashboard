@@ -1,9 +1,9 @@
 # diun-dashboard proofs
 
-**HEAD**: 5629980
+**HEAD**: 144eb7d
 **Tree**: clean
 **Shell**: /bin/sh
-**Result**: 65 pass, 4 fail
+**Result**: 66 pass, 3 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | C2 | `run unit / ✓ C2 refuses to start without admin variables` | pass |
 | C3 | `run e2e / ✓ C3 sign-up is refused with 403` | pass |
 | C4 | `run e2e / ✓ C4 pages redirect to login without a session` | pass |
-| C4 | `browser - open /login signed out, save captures/login.running.png` | **not judged** (screens.md) |
+| C4 | `browser - open /login signed out, save captures/login.running.png` | pass |
 | C5 | `run e2e / ✓ C5 signs in and lands on the dashboard` | pass |
 | C6 | `run e2e / ✓ C6 wrong password shows the error and keeps the email` | pass |
 | C7 | `run e2e / ✓ C7 update routes answer 401 without a session` | pass |
@@ -21,7 +21,7 @@
 | C11 | `run unit / ✓ C11 sanitises notes repo` | pass |
 | C12 | `run unit / ✓ C12 decides updatability` | pass |
 | C13 | `run e2e / ✓ C13 non-updatable containers are listed under só aviso without a button` | pass |
-| C13 | `browser - sign in with the e2e fixture, open /, save captures/dashboard.running.png` | **not judged** (screens.md) |
+| C13 | `browser - sign in with the e2e fixture, open /, save captures/dashboard.running.png` | **diverges** (screens.md) |
 | C14 | `run unit / ✓ C14 formats the header line` | pass |
 | C14 | `run e2e / ✓ C14 header shows inventory age and updates today` | pass |
 | C15 | `run e2e / ✓ C15 empty state reads tudo em dia` | pass |
@@ -53,12 +53,12 @@
 | C40 | `run e2e / ✓ C40 tentar de novo queues again` | pass |
 | C41 | `run unit / ✓ C41 maps outcomes to history labels` | pass |
 | C41 | `run e2e / ✓ C41 history lists newest requests first` | pass |
-| C41 | `browser - open "Histórico" with the e2e fixture, save captures/history.running.png` | **not judged** (screens.md) |
+| C41 | `browser - open "Histórico" with the e2e fixture, save captures/history.running.png` | **diverges** (screens.md) |
 | C42 | `run unit / ✓ C42 selects the release range` | pass |
 | C42 | `run unit / ✓ C42 analyses a range only once` | pass |
 | C43 | `run unit / ✓ C43 rejects an unverified excerpt` | pass |
 | C44 | `run e2e / ✓ C44 breaking dialog requires the acknowledgement` | pass |
-| C44 | `browser - open the Immich dialog with the e2e fixture, save captures/confirm-breaking.running.png` | **not judged** (screens.md) |
+| C44 | `browser - open the Immich dialog with the e2e fixture, save captures/confirm-breaking.running.png` | **diverges** (screens.md) |
 | C45 | `run e2e / ✓ C45 unknown verdict opens the dialog with the reason` | pass |
 | C46 | `run unit / ✓ C46 maps unknown reasons to sentences` | pass |
 | C46 | `run unit / ✓ C46 skips the model without a range or notes repo` | pass |
@@ -82,39 +82,39 @@
 `Run unit` - exit 0
 
 ```
-      Tests  49 passed (49)
-   Start at  14:36:53
-   Duration  2.05s (import 50%, tests 48%, transform 1%, worker 1%)
+      Tests  58 passed (58)
+   Start at  14:51:30
+   Duration  2.10s (import 49%, tests 48%, transform 3%, worker 1%)
 
     Isolate  12 workers spawned · ~42ms startup each (spawn + environment, per file)
-             at least ~458ms faster with isolate: false — reuses workers across files instead of one per file
+             at least ~463ms faster with isolate: false — reuses workers across files instead of one per file
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:36:53.240Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-11-29T17:51:30.888Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:36:53.285Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-11-29T17:51:30.935Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:36:53.368Z WARN [Better Auth]: Invalid password
+2026-11-29T17:51:31.018Z WARN [Better Auth]: Invalid password
 ```
 
 `Run e2e` - exit 0
 
 ```
-  ✓  12 [signed-in] › e2e/dashboard.spec.ts:26:1 › C15 empty state reads tudo em dia (86ms)
-  ✓  13 [signed-in] › e2e/dashboard.spec.ts:33:1 › C16 phone width stacks rows without horizontal scroll (138ms)
-  ✓  14 [signed-in] › e2e/dashboard.spec.ts:50:1 › C26 safe update queues and shows atualizando (128ms)
+  ✓  13 [signed-in] › e2e/dashboard.spec.ts:33:1 › C16 phone width stacks rows without horizontal scroll (141ms)
+  ✓  14 [signed-in] › e2e/dashboard.spec.ts:50:1 › C26 safe update queues and shows atualizando (125ms)
   ✓  15 [signed-in] › e2e/dashboard.spec.ts:59:1 › C39 finished requests update the row (3.4s)
-  ✓  16 [signed-in] › e2e/dashboard.spec.ts:72:1 › C40 tentar de novo queues again (151ms)
-  ✓  17 [signed-in] › e2e/dashboard.spec.ts:82:1 › C44 breaking dialog requires the acknowledgement (256ms)
-  ✓  18 [signed-in] › e2e/dashboard.spec.ts:103:1 › C45 unknown verdict opens the dialog with the reason (116ms)
-  ✓  19 [signed-in] › e2e/history.spec.ts:4:1 › C41 history lists newest requests first (148ms)
+  ✓  16 [signed-in] › e2e/dashboard.spec.ts:73:1 › C40 tentar de novo queues again (154ms)
+  ✓  17 [signed-in] › e2e/dashboard.spec.ts:84:3 › not safe › C40 tentar de novo queues again (192ms)
+  ✓  18 [signed-in] › e2e/dashboard.spec.ts:100:1 › C44 breaking dialog requires the acknowledgement (258ms)
+  ✓  19 [signed-in] › e2e/dashboard.spec.ts:123:1 › C45 unknown verdict opens the dialog with the reason (163ms)
+  ✓  20 [signed-in] › e2e/history.spec.ts:6:1 › C41 history lists newest requests first (202ms)
 
-  19 passed (9.5s)
-[WebServer] 2026-11-29T17:36:57.511Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+  20 passed (10.0s)
+[WebServer] 2026-11-29T17:51:35.320Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
 [WebServer] ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
-[WebServer] 2026-11-29T17:36:58.891Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-11-29T17:36:58.978Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-11-29T17:36:59.840Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-29T17:51:36.736Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-11-29T17:51:36.823Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-11-29T17:51:37.715Z WARN [Better Auth]: Invalid password
 ```
