@@ -69,3 +69,8 @@ test("C34 archives with mode 600 into the backup dir", () => {
   expect(archive.at(-2)).toContain('chmod 600 "/out/$0"');
   expect(archive.at(-1)).toBe("sonarr-20261129-120000.tar.gz");
 });
+
+test("C32 edits only the unit image tags and keeps a copy", () => {
+  const text = "services:\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}\n";
+  expect(() => editComposeTags(text, ["immich-server"], "v3.5.0")).toThrow(/vem de uma variável/);
+});

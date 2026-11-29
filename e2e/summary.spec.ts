@@ -17,7 +17,7 @@ test("C54 summary refuses without token", async ({ request }) => {
   for (const headers of [{}, { "X-Summary-Token": "errado" }] as Record<string, string>[]) {
     const res = await request.get("/api/summary", { headers });
     expect(res.status()).toBe(401);
-    expect((await res.json()).error).toBe("unauthorized");
+    expect(await res.json()).toEqual({ error: "unauthorized", message: "Faça login para continuar." });
   }
 });
 

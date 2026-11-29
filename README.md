@@ -29,7 +29,7 @@ Do these in order. Each step can be undone until the next one starts.
 
 1. Deploy the dashboard with homelab-guardian still running, and check the dashboard lists the containers.
 2. Run one floating-tag update end to end from the dashboard (a `latest` app, not a database), and check it reaches "Atualizado" in Histórico.
-3. Switch off homelab-guardian's inventory and updater crons, and replace Diun's script notifier with the webhook: copy `deploy/diun/diun.yml` over `~/diun/diun.yml`, put the real `DIUN_WEBHOOK_SECRET` in it, drop the `/events` mount, and `docker compose up -d` in `~/diun`.
+3. Switch off homelab-guardian's inventory and updater crons, and replace Diun's script notifier with the webhook: copy `deploy/diun/diun.yml` over `~/diun/diun.yml`, put the real `DIUN_WEBHOOK_SECRET` in it, keep the `DIUN_NOTIF_TELEGRAM_TOKEN` and `DIUN_NOTIF_TELEGRAM_CHATIDS` environment variables in `~/diun/docker-compose.yml` (the Telegram credentials live there, not in the file), drop the `/events` mount, and `docker compose up -d` in `~/diun`.
 4. Add the watch-repo labels from `deploy/diun/fixed-tag-labels.yml` to each fixed-tag service (immich, komodo, opencloud) and redeploy those stacks.
 
 ## Homepage widget

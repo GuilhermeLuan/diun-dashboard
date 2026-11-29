@@ -245,7 +245,7 @@ Proof: run unit | ✓ C57 readme carries the homepage widget
 
 ## Handoff
 
-- **Settled mid-build:** none
+- **Settled mid-build:** floating rows show the newest analysed release tag (AD-006, user: "Show the version (Recommended)"); row order stays days behind (AD-007, user: "Days behind (Recommended)")
 - **Dispatched:** Verifier (fresh sub-agent, HEAD 5629980) and screens sub-agent (round 1, HEAD 5629980), 2026-11-29
 - **Boundary:** none closed yet
 - **Abandoned:** none

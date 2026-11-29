@@ -42,6 +42,12 @@ export function backupArgs(sources: string[], outFile: string): { measure: strin
   };
 }
 
+/** The refusal for a backup over the limit (AC 35), or null when it fits. */
+export function backupSizeError(sizeMb: number, limitMb: number): string | null {
+  const gb = (mb: number) => `${Number((mb / 1024).toFixed(1))} GB`;
+  return sizeMb > limitMb ? `Backup de ${gb(sizeMb)} passa do limite de ${gb(limitMb)}; nada mudou.` : null;
+}
+
 export const dockerHost: Host = {
   async listContainers(): Promise<ContainerInfo[]> {
     return (await inspectAll()).map((c) => ({
@@ -68,7 +74,8 @@ export const dockerHost: Host = {
   async backup(sources, outFile, limitMb) {
     const { measure, archive } = backupArgs(sources, outFile);
     const size = Number((await sh("docker", measure)).split(/\s+/)[0]);
-    if (size > limitMb) throw new Error(`backup de ${size} MB passa do limite de ${limitMb} MB`);
+    const tooBig = backupSizeError(size, limitMb);
+    if (tooBig) throw new Error(tooBig);
     await sh("docker", archive);
   },
   listFiles: (dir) => readdir(dir).catch(() => []),

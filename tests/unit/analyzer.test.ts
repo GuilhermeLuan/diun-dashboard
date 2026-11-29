@@ -6,7 +6,7 @@ import { addContainer, tempDb } from "../helpers/db";
 const now = new Date("2026-11-29T15:00:00Z");
 const notes = "BREAKING: DB_HOSTNAME, DB_USERNAME, DB_PASSWORD and DB_DATABASE_NAME have been renamed to IMMICH_DB_*. Update your .env before upgrading.";
 
-function fakeFetch(opts: { github?: "ok" | "fail" | "timeout"; answer?: object } = {}) {
+function fakeFetch(opts: { github?: "ok" | "fail" | "timeout"; deepseek?: "fail" | "timeout"; answer?: object } = {}) {
   const calls: string[] = [];
   const fn: Fetch = async (url, init) => {
     calls.push(String(url));
@@ -21,6 +21,8 @@ function fakeFetch(opts: { github?: "ok" | "fail" | "timeout"; answer?: object }
         { tag_name: "v3.4.2", body: "old", prerelease: false },
       ]);
     }
+    if (opts.deepseek === "fail") return new Response("{}", { status: 503 });
+    if (opts.deepseek === "timeout") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     const sent = JSON.parse(String(init?.body));
     expect(sent.model).toBe("deepseek-chat");
     expect(sent.messages[1].content).toContain("## v3.5.0");
@@ -77,12 +79,16 @@ describe("release analyzer", () => {
   });
 
   test("C47 stores fetch_failed and retries", async () => {
-    for (const github of ["fail", "timeout"] as const) {
+    for (const failure of [{ github: "fail" }, { github: "timeout" }, { deepseek: "fail" }, { deepseek: "timeout" }] as const) {
       const db = immich();
-      await analyzePending(db, fakeFetch({ github }).fn, now);
+      await analyzePending(db, fakeFetch(failure).fn, now);
       expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason: "fetch_failed" });
+      // the idle tick leaves it alone; the next inventory run retries it
+      const idle = fakeFetch();
+      expect(await analyzePending(db, idle.fn, now)).toBe(0);
+      expect(idle.calls).toEqual([]);
       const f = fakeFetch();
-      expect(await analyzePending(db, f.fn, now)).toBe(1);
+      expect(await analyzePending(db, f.fn, now, { retryFailed: true })).toBe(1);
       expect(db.select().from(releaseAnalysis).all()).toHaveLength(1);
       expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "breaking", reason: null });
     }

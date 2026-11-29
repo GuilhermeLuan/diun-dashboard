@@ -1,7 +1,8 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { and, asc, eq } from "drizzle-orm";
-import { container, updateRequest, type Db } from "@/lib/db";
+import { container, updateEvent, updateRequest, type Db } from "@/lib/db";
+import { candidateFor } from "@/lib/candidates";
 import { archiveName, archivesToPrune, backupSources, editComposeTags, resolveUnit, type ContainerInfo, type Unit } from "./unit";
 
 export type ContainerState = { status: string; restarting: boolean; health: string | null };
@@ -67,23 +68,32 @@ async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
   return false;
 }
 
-export async function processRequest(db: Db, host: Host, req: Req, s: Settings = DEFAULT_SETTINGS): Promise<void> {
+/** `refresh` re-runs the inventory before `done` is written, so the page never sees `done` with the old version still listed. */
+export async function processRequest(db: Db, host: Host, req: Req, s: Settings = DEFAULT_SETTINGS, refresh?: () => Promise<unknown>): Promise<void> {
+  const done = async (fields: Partial<Req>) => {
+    await refresh?.().catch(() => undefined);
+    finish(db, req.id, fields);
+  };
   const edited: string[] = [];
   const restoreFiles = () => { for (const f of edited) copyFileSync(`${f}.diun-dashboard.bak`, f); };
   try {
     const notes = new Map(db.select().from(container).all().map((c) => [c.name, c]));
     const infos = (await host.listContainers()).map((c) => ({ ...c, notesRepo: notes.get(c.name)?.notesRepo ?? null }));
     const unit = resolveUnit(infos, req.container);
-    if (!unit) return finish(db, req.id, { outcome: "failed", detail: "Container não encontrado ou sem compose." });
+    if (!unit) return await done({ outcome: "failed", detail: "Container não encontrado ou sem compose." });
     db.update(updateRequest).set({ unit: JSON.stringify(unit.services) }).where(eq(updateRequest.id, req.id)).run();
 
     const before = unit.members.map((m) => ({ name: m.name, ref: m.image, imageId: m.imageId }));
-    const fixed = !!req.targetVersion && notes.get(req.container)?.tagKind === "fixed";
-    const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + req.targetVersion : ref);
+    // the target is worked out now, not when the user clicked: a newer tag may have arrived meanwhile
+    const row = notes.get(req.container);
+    const target = row?.tagKind === "fixed" ? (candidateFor(row, db.select().from(updateEvent).all(), new Date(host.now()))?.to ?? req.targetVersion) : null;
+    const fixed = !!target;
+    if (fixed && target !== req.targetVersion) db.update(updateRequest).set({ targetVersion: target }).where(eq(updateRequest.id, req.id)).run();
+    const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + target : ref);
     if (fixed) {
       for (const f of unit.files.filter((f) => existsSync(f))) {
         const text = readFileSync(f, "utf8");
-        const next = editComposeTags(text, unit.services, req.targetVersion!);
+        const next = editComposeTags(text, unit.services, target!);
         if (next === text) continue;
         copyFileSync(f, `${f}.diun-dashboard.bak`);
         writeFileSync(f, next);
@@ -96,7 +106,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     for (const b of before) if ((await host.imageId(newRef(b.ref))) !== b.imageId) changed.push(b.name);
     if (!changed.length) {
       restoreFiles();
-      return finish(db, req.id, { outcome: "no_update", detail: "O pull não trouxe imagem nova." });
+      return await done({ outcome: "no_update", detail: "O pull não trouxe imagem nova." });
     }
 
     const stamp = new Date(host.now());
@@ -109,7 +119,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
       restoreFiles();
       for (const b of before) await host.tag(b.imageId, b.ref);
       await host.compose(unit.dir, unit.files, ["start", ...services]);
-      return finish(db, req.id, { outcome: "backup_failed", detail: (e as Error).message });
+      return await done({ outcome: "backup_failed", detail: (e as Error).message });
     }
     const backup = sources.length ? archive : null;
     if (backup) for (const old of archivesToPrune(await host.listFiles(s.backupDir), req.container)) await host.remove(join(s.backupDir, old));
@@ -117,19 +127,19 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", ...services]);
     if (unit.dependents.length) await host.compose(unit.dir, unit.files, ["restart", ...unit.dependents]);
     const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
-    if (await healthy(host, unit, s)) return finish(db, req.id, { outcome: "updated", backup, previous });
+    if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous });
 
     restoreFiles();
     for (const b of before) await host.tag(b.imageId, b.ref);
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...services]);
     const back = await healthy(host, unit, s);
     const name = backup ? basename(backup) : "sem backup";
-    return finish(db, req.id, back
+    return await done(back
       ? { outcome: "rolled_back", backup, previous, detail: `A nova imagem falhou no health check; a versão anterior está rodando. Backup: ${name}` }
       : { outcome: "rollback_unhealthy", backup, previous, detail: `A versão anterior foi restaurada mas não passou no health check. Backup: ${name}` });
   } catch (e) {
     // a half-done update must not leave the compose file pointing at a tag that is not running
     restoreFiles();
-    return finish(db, req.id, { outcome: "failed", detail: (e as Error).message });
+    return await done({ outcome: "failed", detail: (e as Error).message });
   }
 }

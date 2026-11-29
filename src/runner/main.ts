@@ -12,7 +12,7 @@ const log = (msg: string) => console.log(`${new Date().toISOString()} ${msg}`);
 
 async function refresh() {
   const n = await runInventory(db(), dockerReader, { upstreams, selfProject });
-  const calls = await analyzePending(db());
+  const calls = await analyzePending(db(), fetch, new Date(), { retryFailed: true });
   log(`inventory: ${n} containers, ${calls} analyses`);
 }
 
@@ -25,9 +25,9 @@ async function main() {
     const req = claimNext(db());
     if (req) {
       log(`update ${req.id} ${req.container}: start`);
-      await processRequest(db(), dockerHost, req);
+      await processRequest(db(), dockerHost, req, undefined, refresh);
+      // processRequest already re-ran the inventory before writing done
       log(`update ${req.id} ${req.container}: done`);
-      await refresh().catch((e) => log(`inventory failed: ${e.message}`));
       lastRefresh = Date.now();
     } else if (Date.now() - lastRefresh >= SIX_HOURS) {
       await refresh().catch((e) => log(`inventory failed: ${e.message}`));

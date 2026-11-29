@@ -32,8 +32,8 @@ async function askModel(fetchFn: Fetch, notes: string): Promise<{ verdict?: unkn
 
 const model = () => process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
 
-/** Analyses every pending candidate's range once; `fetch_failed` rows are retried (AD-003). */
-export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date()): Promise<number> {
+/** Analyses every pending candidate's range once; `fetch_failed` rows are retried only with `retryFailed` (AD-003). */
+export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date(), opts: { retryFailed?: boolean } = {}): Promise<number> {
   const board = buildBoard(db.select().from(container).all(), db.select().from(updateEvent).all(), [], db.select().from(updateRequest).all(), now);
   const existing = db.select().from(releaseAnalysis).all();
   let calls = 0;
@@ -41,7 +41,8 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     const c = row.primary;
     const key = { notesRepo: c.notesRepo, fromVersion: c.version, toVersion: row.candidate.toVersion };
     const prior = existing.find((a) => a.notesRepo === key.notesRepo && a.fromVersion === key.fromVersion && a.toVersion === key.toVersion);
-    if (prior && prior.reason !== "fetch_failed") continue;
+    // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
+    if (prior && (prior.reason !== "fetch_failed" || !opts.retryFailed)) continue;
     let result: Partial<typeof releaseAnalysis.$inferInsert>;
     const versionKnown = !!c.version && c.versionSource !== "commit";
     if (!c.notesRepo) result = { verdict: "unknown", reason: "no_notes_repo" };

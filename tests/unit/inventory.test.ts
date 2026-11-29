@@ -35,3 +35,15 @@ describe("inventory", () => {
     expect(by["diun-dashboard-runner-1"]).toMatchObject({ updatable: false, notUpdatableReason: "self" });
   });
 });
+
+test("C9 resolves version in order", async () => {
+  // bentopdf's version label is its nginx base, so the inventory skips it and asks the probe
+  const db = tempDb();
+  const reader: InventoryReader = {
+    running: async () => [raw({ name: "bentopdf", image: "ghcr.io/alam00000/bentopdf:latest", imageLabels: { "org.opencontainers.image.version": "1.27.5" } })],
+    probe: async () => ({ version: "2.0.1", source: "package" }),
+    digestTag: async () => null,
+  };
+  await runInventory(db, reader, { upstreams: {}, selfProject: null });
+  expect(db.select().from(container).get()).toMatchObject({ version: "2.0.1", versionSource: "package" });
+});

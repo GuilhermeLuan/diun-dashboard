@@ -72,6 +72,7 @@ export function editComposeTags(text: string, services: string[], tag: string): 
     if (!isMap(node)) continue;
     const img = node.get("image", true);
     if (!isScalar(img) || typeof img.value !== "string") continue;
+    if (img.value.includes("${")) throw new Error(`A imagem de ${s} vem de uma variável (${img.value}); ajuste o .env e rode a atualização de novo.`);
     const ref = img.value.split("@")[0];
     const slash = ref.lastIndexOf("/");
     const colon = ref.lastIndexOf(":");

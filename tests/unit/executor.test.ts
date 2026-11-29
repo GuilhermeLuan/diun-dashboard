@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
-import { updateRequest, type Db } from "@/lib/db";
+import { updateEvent, updateRequest, type Db } from "@/lib/db";
+import { backupSizeError } from "@/runner/docker";
 import { claimNext, markInterrupted, processRequest, type Host, type ContainerState, type Settings } from "@/runner/executor";
 import type { ContainerInfo, Unit } from "@/runner/unit";
 import { addContainer, tempDb } from "../helpers/db";
@@ -151,5 +152,46 @@ describe("update runner", () => {
     const [a, b] = db.select().from(updateRequest).all();
     expect(a).toMatchObject({ status: "done", outcome: "failed", detail: "interrupted" });
     expect(b.status).toBe("queued");
+  });
+});
+
+describe("update runner, run-time choices", () => {
+  test("C36 finishes updated when healthy", async () => {
+    // the inventory refresh runs before done is written, so the page never sees done with the old row
+    const s = setup();
+    const { host } = fakeHost(s.infos);
+    const seen: (string | null)[] = [];
+    await processRequest(s.db, host, queue(s.db), { ...fast, backupDir: s.backupDir }, async () => { seen.push(row(s.db).status); });
+    expect(seen).toEqual(["running"]);
+    expect(row(s.db)).toMatchObject({ status: "done", outcome: "updated" });
+  });
+
+  test("C32 edits only the unit image tags and keeps a copy", async () => {
+    // a newer tag that arrived after the click wins over the one stored in the request
+    const s = setup();
+    s.db.insert(updateEvent).values({ receivedAt: new Date(), status: "new", image: "ghcr.io/immich-app/immich-server:v3.6.0", digest: "sha256:n" }).run();
+    const { host } = fakeHost(s.infos);
+    await processRequest(s.db, host, queue(s.db, "v3.5.0"), { ...fast, backupDir: s.backupDir });
+    expect(readFileSync(s.file, "utf8")).toContain("immich-server:v3.6.0");
+    expect(row(s.db).targetVersion).toBe("v3.6.0");
+  });
+
+  test("C32 edits only the unit image tags and keeps a copy", async () => {
+    // a tag taken from a variable is not rewritten: the request fails and the file is untouched
+    const s = setup();
+    const withVar = s.compose.replace("immich-server:v3.4.2", "immich-server:${IMMICH_VERSION:-release}");
+    writeFileSync(s.file, withVar);
+    const { host, log } = fakeHost(s.infos);
+    await processRequest(s.db, host, queue(s.db), { ...fast, backupDir: s.backupDir });
+    expect(row(s.db)).toMatchObject({ status: "done", outcome: "failed" });
+    expect(row(s.db).detail).toContain("vem de uma variável");
+    expect(readFileSync(s.file, "utf8")).toBe(withVar);
+    expect(log.some((l) => l.startsWith("compose stop"))).toBe(false);
+  });
+
+  test("C35 finishes backup_failed and restores", () => {
+    expect(backupSizeError(2048, 2048)).toBeNull();
+    expect(backupSizeError(2049, 2048)).toBe("Backup de 2 GB passa do limite de 2 GB; nada mudou.");
+    expect(backupSizeError(2458, 2048)).toBe("Backup de 2.4 GB passa do limite de 2 GB; nada mudou.");
   });
 });

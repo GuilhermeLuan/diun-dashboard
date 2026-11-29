@@ -1,8 +1,8 @@
-import { container, db } from "@/lib/db";
+import { container, db, releaseAnalysis } from "@/lib/db";
 import { HISTORY_LABELS } from "@/lib/analysis";
 import { formatWhen } from "@/lib/time";
 import { titleFor } from "@/lib/candidates";
-import { Badge, type Tone } from "@/components/ui";
+import { Arrow, Badge, type Tone } from "@/components/ui";
 import { PageTitle } from "@/components/page-title";
 import { loadBoard, loadHistory } from "@/server/board";
 
@@ -15,6 +15,14 @@ export default function HistoryPage() {
   const now = new Date();
   const rows = loadHistory(db());
   const byName = new Map(db().select().from(container).all().map((c) => [c.name, c]));
+  const releasesOf = new Map(db().select().from(releaseAnalysis).all().map((a) => [a.id, a.releases ? (JSON.parse(a.releases) as string[]) : []]));
+  // a floating update names the release its analysis read (AD-006), else the tag
+  const toVersion = (r: (typeof rows)[number], tag: string | undefined) => {
+    const newest = r.analysisId ? releasesOf.get(r.analysisId)?.[0] : undefined;
+    if (r.targetVersion) return r.targetVersion;
+    if (newest) return /^v/.test(r.fromVersion ?? "") ? newest : newest.replace(/^v/, "");
+    return tag ?? "latest";
+  };
   const { summary } = loadBoard(db(), now);
   const cols = "grid grid-cols-[130px_150px_190px_170px_150px_minmax(200px,1fr)] items-center gap-4 px-6";
   return (
@@ -27,13 +35,13 @@ export default function HistoryPage() {
           </div>
           {rows.map((r) => {
             const c = byName.get(r.container);
-            const outcome = r.outcome ?? (r.status === "running" ? "running" : "queued");
+            const outcome = r.outcome ?? "failed";
             return (
               <div key={r.id} data-testid="history-row" className={`${cols} border-b border-line py-3.5 text-[13px] last:border-b-0`}>
                 <span>{formatWhen(r.requestedAt, now)}</span>
                 <span className="font-semibold">{c ? titleFor(c) : r.container}</span>
-                <span className="font-mono">{r.fromVersion ?? "?"} → {r.targetVersion ?? c?.tag ?? "latest"}</span>
-                <span>{HISTORY_LABELS[outcome] ? <Badge tone={TONE[outcome]}>{HISTORY_LABELS[outcome]}</Badge> : <Badge tone="info">{outcome === "running" ? "Atualizando" : "Na fila"}</Badge>}</span>
+                <span className="flex items-center gap-1.5 font-mono">{r.fromVersion ?? "?"}<Arrow />{toVersion(r, c?.tag)}</span>
+                <span><Badge tone={TONE[outcome] ?? "unknown"}>{HISTORY_LABELS[outcome] ?? outcome}</Badge></span>
                 <span className="text-muted">{displayName(r.requestedBy)}</span>
                 <span className="text-muted">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
               </div>

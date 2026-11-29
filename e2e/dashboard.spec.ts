@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
-import { container, updateRequest } from "../src/lib/db";
+import { container, releaseAnalysis, updateRequest } from "../src/lib/db";
 import { fixtureDb, resetFixture } from "./fixture";
 import { noHorizontalScroll, row, rowTitled } from "./helpers";
 
@@ -60,12 +60,13 @@ test("C39 finished requests update the row", async ({ page }) => {
   const qbit = row(page, "qbittorrent");
   await expect(qbit.getByTestId("badge")).toHaveText("Rollback feito");
   await expect(qbit.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
+  await expect(qbit).toContainText("Backup: qbittorrent-20261129-143200.tar.gz");
   const stream = row(page, "streamystats-nextjs-app-1");
   await expect(stream.getByTestId("badge")).toHaveText("Atualizando");
-  // the runner finishes and re-inventories
+  // the runner re-inventories, then writes done (processRequest's refresh hook)
   const db = fixtureDb();
-  db.update(updateRequest).set({ status: "done", outcome: "updated", finishedAt: new Date() }).where(eq(updateRequest.container, "streamystats-nextjs-app-1")).run();
   db.update(container).set({ digest: "sha256:stream-new" }).where(eq(container.name, "streamystats-nextjs-app-1")).run();
+  db.update(updateRequest).set({ status: "done", outcome: "updated", finishedAt: new Date() }).where(eq(updateRequest.container, "streamystats-nextjs-app-1")).run();
   await expect(stream).toHaveCount(0, { timeout: 10_000 });
 });
 
@@ -77,6 +78,23 @@ test("C40 tentar de novo queues again", async ({ page }) => {
   await expect(qbit.getByTestId("badge")).toHaveText("Atualizando");
   const queued = fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all();
   expect(queued.map((r) => r.container)).toEqual(["qbittorrent"]);
+});
+
+test.describe("not safe", () => {
+  test("C40 tentar de novo queues again", async ({ page }) => {
+    // not safe: the retry goes through the confirmation first
+    fixtureDb().update(releaseAnalysis).set({ verdict: "unknown", reason: "fetch_failed", summary: null }).where(eq(releaseAnalysis.notesRepo, "qbittorrent/qBittorrent")).run();
+    await page.reload();
+    const qbit = row(page, "qbittorrent");
+    await qbit.getByRole("button", { name: "Tentar de novo" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Análise falhou, tentaremos de novo")).toBeVisible();
+    await dialog.getByLabel("Li o trecho e já ajustei o que for preciso").check();
+    const posted = page.waitForResponse((r) => r.url().endsWith("/api/updates") && r.request().method() === "POST");
+    await dialog.getByRole("button", { name: "Atualizar mesmo assim" }).click();
+    expect((await posted).status()).toBe(202);
+    await expect(qbit.getByTestId("badge")).toHaveText("Atualizando");
+  });
 });
 
 test("C44 breaking dialog requires the acknowledgement", async ({ page }) => {
@@ -97,6 +115,8 @@ test("C44 breaking dialog requires the acknowledgement", async ({ page }) => {
   await expect(rowTitled(page, "Immich").getByTestId("badge")).toHaveText("Atualizando");
   const [queued] = fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all();
   expect(queued.container).toMatch(/^immich_(server|machine_learning)$/);
+  const shown = fixtureDb().select().from(releaseAnalysis).where(eq(releaseAnalysis.notesRepo, "immich-app/immich")).get()!;
+  expect(queued.analysisId).toBe(shown.id);
   expect(queued.targetVersion).toBe("v3.5.0");
 });
 
@@ -105,5 +125,11 @@ test("C45 unknown verdict opens the dialog with the reason", async ({ page }) =>
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("badge")).toHaveText("Inconclusivo");
   await expect(dialog.getByText("Versão instalada desconhecida")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  // not analysed yet
+  await row(page, "uptime-kuma").getByRole("button", { name: "Atualizar" }).click();
+  await expect(dialog.getByTestId("badge")).toHaveText("Analisando…");
+  await expect(dialog.getByText("Analisando as release notes…")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
 });

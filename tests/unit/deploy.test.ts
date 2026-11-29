@@ -19,7 +19,9 @@ describe("deploy files", () => {
     const { notif } = parse(read("deploy/diun/diun.yml"));
     expect(notif.webhook).toMatchObject({ method: "POST", endpoint: expect.stringMatching(/^https:\/\/[^/]+\/api\/diun$/) });
     expect(Object.keys(notif.webhook.headers)).toContain("X-Diun-Secret");
-    expect(notif.telegram).toBeDefined();
+    expect(notif.telegram.templateBody).toContain("{{ .Entry.Image }}");
+    // the credentials come from the diun container's environment, which the cutover keeps
+    expect(read("README.md")).toMatch(/keep the `DIUN_NOTIF_TELEGRAM_TOKEN` and `DIUN_NOTIF_TELEGRAM_CHATIDS` environment variables/);
     expect(notif.script).toBeUndefined();
     const [labels] = parseAllDocuments(read("deploy/diun/fixed-tag-labels.yml")).map((d) => d.toJS().labels);
     expect(labels).toEqual(["diun.watch_repo=true", "diun.sort_tags=semver", "diun.include_tags=^v?\\d+\\.\\d+\\.\\d+$"]);

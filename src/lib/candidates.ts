@@ -80,12 +80,15 @@ export function buildBoard(containers: ContainerRow[], events: EventRow[], analy
     const { c: primary, cand } = withCand[0];
     const names = members.map((m) => m.name).sort();
     const analysis = analyses.find((a) => a.notesRepo === primary.notesRepo && a.fromVersion === primary.version && a.toVersion === cand.toVersion) ?? null;
+    // AD-006: a floating row names the newest release its analysis read, in the installed version's style
+    const newest = primary.tagKind === "floating" && analysis?.releases ? (JSON.parse(analysis.releases) as string[])[0] : undefined;
+    if (newest) cand.to = /^v/.test(cand.from) ? newest : newest.replace(/^v/, "");
     const lastRequest = requests.filter((r) => names.includes(r.container)).sort((a, b) => b.id - a.id)[0] ?? null;
     rows.push({
       key,
       title: titleFor(primary),
       containers: names,
-      subtitle: names.length === 1 && primary.project ? `${names[0]} · ${primary.project}` : names.join(", "),
+      subtitle: names.length === 1 && primary.project && primary.project.toLowerCase() !== names[0].toLowerCase() ? `${names[0]} · ${primary.project}` : names.join(", "),
       primary,
       candidate: cand,
       analysis,
@@ -93,7 +96,7 @@ export function buildBoard(containers: ContainerRow[], events: EventRow[], analy
       updatable: members.every((m) => m.updatable),
     });
   }
-  const order = (a: UnitRow, b: UnitRow) => b.candidate.daysBehind - a.candidate.daysBehind || a.title.localeCompare(b.title);
+  const order = (a: UnitRow, b: UnitRow) => b.candidate.daysBehind - a.candidate.daysBehind || a.primary.name.localeCompare(b.primary.name);
   // a unit whose last update is done and installed has no candidate, so it already left the list
   return { pending: rows.filter((r) => r.updatable).sort(order), noticeOnly: rows.filter((r) => !r.updatable).sort(order) };
 }

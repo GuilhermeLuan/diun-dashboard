@@ -28,6 +28,8 @@ const base = E2E_ENV.BETTER_AUTH_URL;
   await shot("confirm-breaking", 1206, async (p) => {
     await p.goto(`${base}/`);
     await p.getByRole("button", { name: "Revisar e atualizar" }).click();
+    // the capture draws the acknowledged state
+    await p.getByLabel("Li o trecho e já ajustei o que for preciso").check();
   }, { storageState: state });
   await shot("history", 612, async (p) => { await p.goto(`${base}/historico`); }, { storageState: state });
   await browser.close();

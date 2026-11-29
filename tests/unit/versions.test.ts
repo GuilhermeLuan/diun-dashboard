@@ -49,3 +49,9 @@ describe("versions", () => {
     expect(updatability({ ...base, repo: "traefik" })).toEqual({ updatable: true, reason: null });
   });
 });
+
+test("C11 sanitises notes repo", () => {
+  // the plan allows `.` on both sides of the slash
+  expect(safeNotesRepo("https://github.com/my.org/repo")).toBe("my.org/repo");
+  expect(safeNotesRepo("a/../b")).toBeNull();
+});

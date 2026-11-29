@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, type Tone, type Variant } from "./ui";
+import { Arrow, Badge, Button, type Tone, type Variant } from "./ui";
 
 export type RowView = {
   container: string;
@@ -28,14 +28,6 @@ const VERDICT: Record<RowView["verdict"], [Tone, string]> = {
   analyzing: ["info", "Analisando…"],
 };
 const ATTENTION: Record<string, string> = { rolled_back: "Rollback feito", rollback_unhealthy: "Precisa de atenção", backup_failed: "Backup falhou", failed: "Falhou" };
-
-function Arrow() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
-      <path d="M5 12h14M13 6l6 6-6 6" stroke="#9A9EA6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 export function ServiceRow({ row }: { row: RowView }) {
   const router = useRouter();
@@ -88,7 +80,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   }
 
   return (
-    <div data-testid="service-row" data-container={row.container} className="flex flex-col gap-3 border-b border-line px-4 py-4 last:border-b-0 md:flex-row md:items-center md:gap-6 md:px-6">
+    <div data-testid="service-row" data-container={row.container} className="flex flex-col gap-3 border-b border-line px-4 py-4 last:border-b-0 md:flex-row md:items-center md:gap-6 md:px-6 md:py-3">
       <div className="flex flex-col gap-1 md:w-60 md:shrink-0">
         <span className="text-[15px] font-semibold">{row.title}</span>
         <span className="text-xs text-muted">{row.subtitle}</span>
@@ -124,7 +116,7 @@ function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: (
   ];
   if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="text-primary">{row.notesUrl.replace("https://", "")} ↗</a>]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0d0f]/45 md:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0d0f]/45 md:items-start md:p-4 md:pt-[200px]">
       <div role="dialog" aria-modal="true" aria-labelledby={`t-${row.container}`} className="flex h-full w-full flex-col gap-5 overflow-y-auto bg-surface p-7 shadow-[0_16px_48px_rgba(0,0,0,0.18)] md:h-auto md:max-w-[560px] md:rounded-[14px]">
         <div className="flex flex-col gap-2.5">
           <Badge tone={tone}>{label}</Badge>

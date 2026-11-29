@@ -44,3 +44,11 @@ export function Logo({ size = 24 }: { size?: number }) {
     </svg>
   );
 }
+
+export function Arrow() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+      <path d="M5 12h14M13 6l6 6-6 6" stroke="#9A9EA6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

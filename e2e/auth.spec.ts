@@ -45,8 +45,8 @@ test("C6 wrong password shows the error and keeps the email", async ({ page }) =
 test("C7 update routes answer 401 without a session", async ({ request }) => {
   const post = await request.post("/api/updates", { data: { container: "sonarr" } });
   expect(post.status()).toBe(401);
-  expect((await post.json()).error).toBe("unauthorized");
+  expect(await post.json()).toEqual({ error: "unauthorized", message: "Faça login para continuar." });
   const get = await request.get("/api/updates/1");
   expect(get.status()).toBe(401);
-  expect((await get.json()).error).toBe("unauthorized");
+  expect(await get.json()).toEqual({ error: "unauthorized", message: "Faça login para continuar." });
 });

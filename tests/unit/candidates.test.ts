@@ -32,6 +32,15 @@ describe("candidates", () => {
     const c = candidateFor(sonarr, [ev("lscr.io/linuxserver/sonarr:latest", "sha256:bbbbbbbbbbbbbbbb", daysAgo(2))], now)!;
     expect(`${c.from} → ${c.to}`).toBe("4.0.15 → latest");
     expect(c.toVersion).toBe("digest:bbbbbbbbbbbb");
+    // AD-006: once analysed, the row names the newest release read, in the installed version's style
+    const events = [ev("lscr.io/linuxserver/sonarr:latest", "sha256:bbbbbbbbbbbbbbbb", daysAgo(2))];
+    const an = (releases: string[], from = "4.0.15"): AnalysisRow => ({ id: 1, notesRepo: "Sonarr/Sonarr", fromVersion: from, toVersion: "digest:bbbbbbbbbbbb", verdict: "safe", reason: null, excerpt: null, summary: null, releases: JSON.stringify(releases) });
+    const row = (a: AnalysisRow[], c = { ...sonarr, notesRepo: "Sonarr/Sonarr" }) => buildBoard([c], events, a, [], now).pending[0].candidate;
+    expect(row([an(["4.0.16"])]).to).toBe("4.0.16");
+    expect(row([an(["v4.0.17", "v4.0.16"])]).to).toBe("4.0.17");
+    expect(row([an(["v4.0.17"], "v4.0.15")], { ...sonarr, notesRepo: "Sonarr/Sonarr", version: "v4.0.15" }).to).toBe("v4.0.17");
+    expect(row([]).to).toBe("latest");
+    expect(row([an([])]).to).toBe("latest");
   });
 
   test("C22 fixed candidate is the highest newer semver", () => {
@@ -52,6 +61,11 @@ describe("candidates", () => {
     const events = [ev("radarr:latest", "n1", daysAgo(3, 2)), ev("qmcgaw/gluetun:latest", "n2", daysAgo(22)), ev("qmcgaw/gluetun:latest", "n3", daysAgo(1)), ev("bazarr:latest", "n4", daysAgo(3, 5)), ev("autobrr:latest", "n5", daysAgo(0, 2))];
     const board = buildBoard([a, b, c, d], events, [], [], now);
     expect(board.pending.map((r) => [r.primary.name, r.candidate.daysBehind])).toEqual([["gluetun", 22], ["bazarr", 3], ["radarr", 3], ["autobrr", 0]]);
+    // ties go by container name even when the titles sort the other way
+    const zeta = ctr({ name: "zeta", repo: "zeta", notesRepo: "x/alpha" });
+    const beta = ctr({ name: "beta", repo: "beta" });
+    const tie = buildBoard([zeta, beta], [ev("zeta:latest", "z", daysAgo(3)), ev("beta:latest", "y", daysAgo(3))], [], [], now);
+    expect(tie.pending.map((r) => r.primary.name)).toEqual(["beta", "zeta"]);
   });
 
   test("C24 computes the counters", () => {

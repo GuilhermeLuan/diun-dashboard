@@ -163,7 +163,7 @@ A Diun notice turns into a candidate version on the right container.
 19. WHEN a notice arrives whose (`image`, `digest`) is already stored THEN the system SHALL answer `204` and store no second row
 20. The system SHALL match a notice to every `container` whose `repo` equals the notice image's repo, without registry prefix for Docker Hub and without `library/`
     - `docker.io/library/traefik:latest` → container with repo `traefik`; `ghcr.io/immich-app/immich-server:v3.5.0` → `immich_server`; `docker.io/library/nginx:alpine` with no such container → stored with `container_name` null
-21. WHEN a notice for a floating-tag container carries a digest different from the installed one THEN the system SHALL make it that container's candidate, shown as `<installed version> → <tag>` until the pull resolves the new version
+21. WHEN a notice for a floating-tag container carries a digest different from the installed one THEN the system SHALL make it that container's candidate, shown as `<installed version> → <newest release tag the analysis read>`, or `<installed version> → <tag>` while nothing was analysed (AD-006)
 22. WHEN `new` notices arrive for a fixed-tag container THEN the system SHALL make the highest semver tag greater than the installed version its candidate, and mark older candidates `superseded_by` it
     - installed `v3.4.2`, notices `v3.4.3` and `v3.5.0` → candidate `v3.5.0`; notice `v3.4.1` → not a candidate; notice `v3.5.0-rc.1` → not a candidate
 23. The "Pendentes" list SHALL order rows by days behind, largest first, where days behind is whole days since the `received_at` of the container's oldest non-superseded pending notice; ties by container name
@@ -267,7 +267,10 @@ Homepage shows the dashboard's four counters as a widget, in the four-block layo
 
 ## Differences from the source
 
-None - the product matches the source
+| Source shows | Product shows | Confirmed |
+| --- | --- | --- |
+| dashboard.png: Immich first, before gluetun (22 days behind) | rows by days behind, ties by container name | y - AD-007 |
+| history.png: a row requested by `agente` | only requests from the logged-in user | y - AD-004 |
 
 ## Sources
 

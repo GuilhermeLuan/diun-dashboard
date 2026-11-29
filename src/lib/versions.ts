@@ -59,7 +59,7 @@ export async function resolveVersion(input: VersionInput): Promise<{ version: st
 /** Image labels are untrusted; only `owner/name` survives. */
 export function safeNotesRepo(value: string | undefined | null): string | null {
   const v = (value ?? "").trim().replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "");
-  if (/^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(v) && !v.includes("..")) return v;
+  if (/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(v) && !v.includes("..")) return v;
   return null;
 }
 

@@ -17,6 +17,7 @@ notif:
       content-type: application/json
       X-Diun-Secret: "<DIUN_WEBHOOK_SECRET>"
     timeout: 10s
+  # token and chat ids stay in DIUN_NOTIF_TELEGRAM_TOKEN / DIUN_NOTIF_TELEGRAM_CHATIDS on the diun container
   telegram:
     templateBody: |
       Docker tag {{ .Entry.Image }} which you subscribed to through {{ .Entry.Provider }} provider has been released.
