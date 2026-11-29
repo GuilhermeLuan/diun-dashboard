@@ -20,7 +20,7 @@ test("C13 non-updatable containers are listed under só aviso without a button",
 });
 
 test("C14 header shows inventory age and updates today", async ({ page }) => {
-  await expect(page.getByTestId("header-line")).toHaveText(/^Inventário atualizado há 12 min · \d+ de 10 atualizações hoje$/);
+  await expect(page.getByTestId("header-line")).toHaveText(/^Inventário atualizado há 12 min · \d+ atualizações hoje$/);
 });
 
 test("C15 empty state reads tudo em dia", async ({ page }) => {

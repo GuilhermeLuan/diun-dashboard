@@ -5,13 +5,13 @@ import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { updateEvent, updateRequest, type Db } from "@/lib/db";
 import { backupSizeError } from "@/runner/docker";
-import { claimNext, markInterrupted, processRequest, type Host, type ContainerState, type Settings } from "@/runner/executor";
+import { claimNext, recoverInterrupted, processRequest, type Host, type ContainerState, type Settings } from "@/runner/executor";
 import type { ContainerInfo, Unit } from "@/runner/unit";
 import { addContainer, tempDb } from "../helpers/db";
 
 const fast: Omit<Settings, "backupDir"> = { backupLimitMb: 2048, healthTimeoutMs: 180_000, stableMs: 20_000, pollMs: 5_000 };
 
-type FakeOpts = { pullChanges?: boolean; backupError?: string; health?: (phase: "new" | "rollback", t: number) => ContainerState };
+type FakeOpts = { pullChanges?: boolean; backupError?: string; upError?: string; health?: (phase: "new" | "rollback", t: number) => ContainerState };
 
 function setup(o: { fixed?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), "dd-host-"));
@@ -40,7 +40,11 @@ function fakeHost(infos: ContainerInfo[], o: FakeOpts = {}) {
   const log: string[] = [];
   const host: Host = {
     listContainers: async () => infos,
-    compose: async (_d, _f, args) => { log.push(`compose ${args.join(" ")}`); if (args.includes("--force-recreate")) phase = "rollback"; },
+    compose: async (_d, _f, args) => {
+      log.push(`compose ${args.join(" ")}`);
+      if (args.includes("--force-recreate")) phase = "rollback";
+      else if (o.upError && args[0] === "up") throw new Error(o.upError);
+    },
     imageId: async (ref) => (o.pullChanges === false ? (ref.includes("machine") ? "sha256:old-ml" : "sha256:old-server") : `sha256:new-${ref}`),
     state: async (_u: Unit, _n: string) => (o.health ?? (() => ({ status: "running", restarting: false, health: "healthy" })))(phase, t),
     tag: async (id, ref) => { log.push(`tag ${id} ${ref}`); },
@@ -144,14 +148,50 @@ describe("update runner", () => {
     expect(row(s3.db).outcome).toBe("rolled_back");
   });
 
-  test("C38 marks interrupted requests failed", () => {
+  test("C38 rolls back interrupted requests", async () => {
+    // nothing touched yet (no saved state): failed / interrupted; the queued one is left alone
     const db = tempDb();
     db.insert(updateRequest).values({ container: "a", requestedBy: "g", status: "running", requestedAt: new Date() }).run();
     db.insert(updateRequest).values({ container: "b", requestedBy: "g", status: "queued", requestedAt: new Date() }).run();
-    expect(markInterrupted(db)).toBe(1);
+    expect(await recoverInterrupted(db, fakeHost([]).host, { ...fast, backupDir: "/x" })).toBe(1);
     const [a, b] = db.select().from(updateRequest).all();
     expect(a).toMatchObject({ status: "done", outcome: "failed", detail: "interrupted" });
     expect(b.status).toBe("queued");
+
+    // cut off after the stop: the compose file, the image tags and the containers come back
+    const s = setup();
+    const req = queue(s.db);
+    // the runner dies during the stop: processRequest never comes back and the row stays running
+    const cut = fakeHost(s.infos);
+    const original = cut.host.compose;
+    cut.host.compose = async (d, f, args) => { await original(d, f, args); if (args[0] === "stop") await new Promise(() => {}); };
+    void processRequest(s.db, cut.host, req, { ...fast, backupDir: s.backupDir });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(row(s.db).status).toBe("running");
+    const saved = row(s.db).previous!;
+    expect(JSON.parse(saved)).toMatchObject({ dir: s.dir, services: ["immich-server", "immich-machine-learning"], edited: [s.file] });
+    const { host, log } = fakeHost(s.infos);
+    expect(await recoverInterrupted(s.db, host, { ...fast, backupDir: s.backupDir })).toBe(1);
+    expect(readFileSync(s.file, "utf8")).toBe(s.compose);
+    expect(log).toEqual([
+      "tag sha256:old-server ghcr.io/immich-app/immich-server:v3.4.2",
+      "tag sha256:old-ml ghcr.io/immich-app/immich-machine-learning:v3.4.2",
+      "compose up -d --no-deps --pull never --force-recreate immich-server immich-machine-learning",
+    ]);
+    expect(row(s.db)).toMatchObject({ status: "done", outcome: "rolled_back", detail: "A atualização foi interrompida (runner reiniciado); a versão anterior foi restaurada." });
+  });
+
+  test("C58 rolls back an error after the stop", async () => {
+    const s = setup();
+    const { host, log } = fakeHost(s.infos, { upError: "port is already allocated" });
+    await processRequest(s.db, host, queue(s.db), { ...fast, backupDir: s.backupDir });
+    expect(readFileSync(s.file, "utf8")).toBe(s.compose);
+    expect(log.slice(-3)).toEqual([
+      "tag sha256:old-server ghcr.io/immich-app/immich-server:v3.4.2",
+      "tag sha256:old-ml ghcr.io/immich-app/immich-machine-learning:v3.4.2",
+      "compose up -d --no-deps --pull never --force-recreate immich-server immich-machine-learning",
+    ]);
+    expect(row(s.db)).toMatchObject({ status: "done", outcome: "rolled_back", detail: "Erro no meio da atualização (port is already allocated); a versão anterior está rodando." });
   });
 });
 

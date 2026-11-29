@@ -1,14 +1,12 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { container, updateRequest, type Db } from "./db";
-import { unitKey, updatesToday, type ContainerRow } from "./candidates";
-
-export const DAILY_LIMIT = Number(process.env.DAILY_LIMIT ?? 10);
+import { unitKey, type ContainerRow } from "./candidates";
 
 type Err = { error: string; message: string };
 export type RequestResult =
   | { status: 202; body: { id: number; container: string; status: string; requested_at: string } }
   | { status: 409; body: Err & { request: PublicRequest } }
-  | { status: 422 | 429; body: Err };
+  | { status: 422; body: Err };
 
 export type PublicRequest = { id: number; container: string; status: string; outcome: string | null; detail: string | null; backup: string | null; finished_at: string | null };
 
@@ -41,10 +39,6 @@ export function requestUpdate(
       .find((r) => r.status === "queued" || r.status === "running");
     if (busy) return { status: 409 as const, body: { error: "already_queued", message: "Já existe uma atualização em andamento para este serviço.", request: toPublic(busy) } };
     const base = { container: target.name, requestedBy, requestedAt: now, analysisId: opts.analysisId ?? null, targetVersion: opts.targetVersion ?? null, fromVersion: target.version };
-    if (updatesToday(tx.select().from(updateRequest).all(), now) >= DAILY_LIMIT) {
-      tx.insert(updateRequest).values({ ...base, status: "refused", outcome: "refused", detail: "Limite diário de atualizações atingido.", finishedAt: now }).run();
-      return { status: 429 as const, body: { error: "daily_limit", message: "Limite diário de atualizações atingido." } };
-    }
     const [row] = tx.insert(updateRequest).values({ ...base, status: "queued" }).returning().all();
     return { status: 202 as const, body: { id: row.id, container: row.container, status: row.status, requested_at: row.requestedAt.toISOString() } };
   });

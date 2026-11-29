@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { db } from "@/lib/db";
 import { analyzePending } from "./analyzer";
 import { dockerHost, dockerReader } from "./docker";
-import { claimNext, markInterrupted, processRequest } from "./executor";
+import { claimNext, processRequest, recoverInterrupted } from "./executor";
 import { runInventory } from "./inventory";
 
 const SIX_HOURS = 6 * 3_600_000;
@@ -17,8 +17,9 @@ async function refresh() {
 }
 
 async function main() {
-  const interrupted = markInterrupted(db());
-  if (interrupted) log(`marked ${interrupted} interrupted request(s) failed`);
+  // a redeploy or crash mid-update leaves the unit stopped or half-updated: put it back before anything else
+  const interrupted = await recoverInterrupted(db(), dockerHost).catch((e) => (log(`recovery failed: ${e.message}`), 0));
+  if (interrupted) log(`recovered ${interrupted} interrupted request(s)`);
   await refresh().catch((e) => log(`inventory failed: ${e.message}`));
   let lastRefresh = Date.now();
   for (;;) {

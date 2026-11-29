@@ -95,7 +95,7 @@ describe("candidates", () => {
     const r = (outcome: string | null, at: Date) => ({ id: 1, container: "a", status: "done", outcome, detail: null, backup: null, requestedAt: at, finishedAt: null });
     // 02:30Z on the 29th is still the 28th in São Paulo
     const reqs = [r("updated", now), r("rolled_back", now), r("refused", now), r("updated", new Date("2026-11-29T02:30:00Z")), r(null, now)];
-    expect(headerLine(c, reqs, now)).toBe("Inventário atualizado há 12 min · 3 de 10 atualizações hoje");
+    expect(headerLine(c, reqs, now)).toBe("Inventário atualizado há 12 min · 3 atualizações hoje");
   });
 
   test("C53 summary matches the counters", () => {

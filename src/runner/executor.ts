@@ -42,9 +42,6 @@ export function claimNext(db: Db, now = new Date()): Req | null {
   });
 }
 
-export function markInterrupted(db: Db, now = new Date()): number {
-  return db.update(updateRequest).set({ status: "done", outcome: "failed", detail: "interrupted", finishedAt: now }).where(eq(updateRequest.status, "running")).run().changes;
-}
 
 function finish(db: Db, id: number, fields: Partial<Req>) {
   db.update(updateRequest).set({ status: "done", finishedAt: new Date(), ...fields, detail: fields.detail?.slice(0, 300) ?? null }).where(eq(updateRequest.id, id)).run();
@@ -68,6 +65,46 @@ async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
   return false;
 }
 
+/** What a rollback needs, saved in `previous` before anything is touched so a restarted runner can undo a half-done update. */
+type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; edited: string[] };
+
+const BAK = ".diun-dashboard.bak";
+
+/** Puts the unit back on its previous images and compose file and recreates it. */
+async function rollback(host: Host, r: Recovery) {
+  for (const f of r.edited) if (existsSync(`${f}${BAK}`)) copyFileSync(`${f}${BAK}`, f);
+  for (const [name, id] of Object.entries(r.images)) await host.tag(id, r.refs[name]);
+  await host.compose(r.dir, r.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...r.services]);
+}
+
+const unitOf = (r: Recovery, members: string[]): Unit => ({ dir: r.dir, files: r.files, services: r.services, members: members.map((name) => ({ name })) }) as unknown as Unit;
+
+/**
+ * A request still `running` when the runner starts was cut off (redeploy, crash, power loss): its unit may be stopped
+ * or half-updated, so it is rolled back from the saved state. With no saved state nothing had been touched yet.
+ */
+export async function recoverInterrupted(db: Db, host: Host, s: Settings = DEFAULT_SETTINGS): Promise<number> {
+  const stuck = db.select().from(updateRequest).where(eq(updateRequest.status, "running")).all();
+  for (const req of stuck) {
+    const r = req.previous ? (JSON.parse(req.previous) as Partial<Recovery>) : null;
+    if (!r?.dir) {
+      finish(db, req.id, { outcome: "failed", detail: "interrupted" });
+      continue;
+    }
+    const rec = r as Recovery;
+    try {
+      await rollback(host, rec);
+      const back = await healthy(host, unitOf(rec, Object.keys(rec.images)), s);
+      finish(db, req.id, back
+        ? { outcome: "rolled_back", detail: "A atualização foi interrompida (runner reiniciado); a versão anterior foi restaurada." }
+        : { outcome: "rollback_unhealthy", detail: "A atualização foi interrompida e a versão anterior foi restaurada, mas não passou no health check." });
+    } catch (e) {
+      finish(db, req.id, { outcome: "rollback_unhealthy", detail: `A atualização foi interrompida e a restauração falhou: ${(e as Error).message}` });
+    }
+  }
+  return stuck.length;
+}
+
 /** `refresh` re-runs the inventory before `done` is written, so the page never sees `done` with the old version still listed. */
 export async function processRequest(db: Db, host: Host, req: Req, s: Settings = DEFAULT_SETTINGS, refresh?: () => Promise<unknown>): Promise<void> {
   const done = async (fields: Partial<Req>) => {
@@ -75,7 +112,10 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     finish(db, req.id, fields);
   };
   const edited: string[] = [];
-  const restoreFiles = () => { for (const f of edited) copyFileSync(`${f}.diun-dashboard.bak`, f); };
+  const restoreFiles = () => { for (const f of edited) copyFileSync(`${f}${BAK}`, f); };
+  let recovery: Recovery | null = null;
+  const save = () => db.update(updateRequest).set({ previous: JSON.stringify(recovery) }).where(eq(updateRequest.id, req.id)).run();
+  let stopped = false;
   try {
     const notes = new Map(db.select().from(container).all().map((c) => [c.name, c]));
     const infos = (await host.listContainers()).map((c) => ({ ...c, notesRepo: notes.get(c.name)?.notesRepo ?? null }));
@@ -90,14 +130,21 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const fixed = !!target;
     if (fixed && target !== req.targetVersion) db.update(updateRequest).set({ targetVersion: target }).where(eq(updateRequest.id, req.id)).run();
     const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + target : ref);
+    recovery = {
+      images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop()! : null,
+      refs: Object.fromEntries(before.map((b) => [b.name, b.ref])), dir: unit.dir, files: unit.files, services: unit.services, edited,
+    };
+    save();
     if (fixed) {
       for (const f of unit.files.filter((f) => existsSync(f))) {
         const text = readFileSync(f, "utf8");
         const next = editComposeTags(text, unit.services, target!);
         if (next === text) continue;
-        copyFileSync(f, `${f}.diun-dashboard.bak`);
-        writeFileSync(f, next);
+        copyFileSync(f, `${f}${BAK}`);
+        // recorded before the write: a restart between the two restores an unchanged file, never misses an edited one
         edited.push(f);
+        save();
+        writeFileSync(f, next);
       }
     }
     const services = unit.services;
@@ -111,6 +158,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
 
     const stamp = new Date(host.now());
     const archive = join(s.backupDir, archiveName(req.container, stamp));
+    stopped = true;
     await host.compose(unit.dir, unit.files, ["stop", ...services]);
     const sources = backupSources(unit);
     try {
@@ -138,8 +186,20 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
       ? { outcome: "rolled_back", backup, previous, detail: `A nova imagem falhou no health check; a versão anterior está rodando. Backup: ${name}` }
       : { outcome: "rollback_unhealthy", backup, previous, detail: `A versão anterior foi restaurada mas não passou no health check. Backup: ${name}` });
   } catch (e) {
+    const msg = (e as Error).message;
     // a half-done update must not leave the compose file pointing at a tag that is not running
     restoreFiles();
-    return await done({ outcome: "failed", detail: (e as Error).message });
+    if (!stopped || !recovery) return await done({ outcome: "failed", detail: msg });
+    // the unit was stopped or half-updated: put the previous version back up before reporting
+    const previous = JSON.stringify({ images: recovery.images, tag: recovery.tag });
+    try {
+      await rollback(host, recovery);
+      const back = await healthy(host, unitOf(recovery, Object.keys(recovery.images)), s);
+      return await done(back
+        ? { outcome: "rolled_back", previous, detail: `Erro no meio da atualização (${msg}); a versão anterior está rodando.` }
+        : { outcome: "rollback_unhealthy", previous, detail: `Erro no meio da atualização (${msg}); a versão anterior foi restaurada mas não passou no health check.` });
+    } catch (e2) {
+      return await done({ outcome: "rollback_unhealthy", previous, detail: `Erro no meio da atualização (${msg}) e a restauração falhou: ${(e2 as Error).message}` });
+    }
   }
 }

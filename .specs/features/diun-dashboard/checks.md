@@ -54,7 +54,7 @@ Proof: run unit | ✓ C12 decides updatability
 Proof: run e2e | ✓ C13 non-updatable containers are listed under só aviso without a button
 Proof: browser - sign in with the e2e fixture, open `/`, save `captures/dashboard.running.png`
 
-**C14** - Header reads `Inventário atualizado há <n> min · <x> de 10 atualizações hoje` (AC 14)
+**C14** - Header reads `Inventário atualizado há <n> min · <x> atualizações hoje` (AC 14)
 Proof: run unit | ✓ C14 formats the header line
 Proof: run e2e | ✓ C14 header shows inventory age and updates today
 
@@ -104,8 +104,8 @@ Proof: run unit | ✓ C27 refuses a non-updatable container
 **C28** - A queued or running request for the same unit answers 409 with that request (AC 28)
 Proof: run unit | ✓ C28 refuses a second request for the same unit
 
-**C29** - The 11th non-refused request of the São Paulo day stores `refused` and answers 429 `daily_limit` (AC 29)
-Proof: run unit | ✓ C29 enforces the daily limit in sao paulo time
+**C29** - The 11th and 12th requests of one São Paulo day answer 202 and no `refused` row is stored (AC 29)
+Proof: run unit | ✓ C29 has no daily limit
 
 **C30** - The runner runs one request at a time, oldest first, setting `started_at` (AC 30)
 Proof: run unit | ✓ C30 claims the oldest queued request once
@@ -132,8 +132,11 @@ Proof: run unit | ✓ C36 finishes updated when healthy
 **C37** - Unhealthy rolls back and finishes `rolled_back` or `rollback_unhealthy` (AC 37)
 Proof: run unit | ✓ C37 rolls back an unhealthy unit
 
-**C38** - A request found `running` at runner start finishes `failed` / `interrupted` (AC 38)
-Proof: run unit | ✓ C38 marks interrupted requests failed
+**C38** - A request found `running` at runner start with saved state gets its compose file, image tags and containers back and finishes `rolled_back`; without saved state `failed` / `interrupted` (AC 38)
+Proof: run unit | ✓ C38 rolls back interrupted requests
+
+**C58** - A `compose up` failing after the stop restores the compose file, retags, recreates and finishes `rolled_back` with the error in `detail` (AC 58)
+Proof: run unit | ✓ C58 rolls back an error after the stop
 
 **C39** - A finished request shows on the row: `updated` leaves Pendentes, `rolled_back` shows `Rollback feito` and `Tentar de novo` (AC 39)
 Proof: run e2e | ✓ C39 finished requests update the row
@@ -220,7 +223,7 @@ Proof: run unit | ✓ C57 readme carries the homepage widget
 | tag kinds (3) | fixed C10 · floating C10 · local-build C10 | - |
 | not_updatable reasons (4) | database C12 · local-build C12 · self C12 · no_compose C12 | - |
 | notes_repo examples (3) | `.git` url C11 · foreign host C11 · `..` C11 | - |
-| request outcomes (7) | updated C36 · no_update C33 · backup_failed C35 · rolled_back C37 · rollback_unhealthy C37 · failed C38 · refused C29 | - |
+| request outcomes (6) | updated C36 · no_update C33 · backup_failed C35 · rolled_back C37 C38 C58 · rollback_unhealthy C37 · failed C38 | - |
 | history labels (7) | Atualizado · Rollback feito · Precisa de atenção · Backup falhou · Sem novidade · Recusado · Falhou - C41 table-driven over 7 | - |
 | unknown reasons (4) | no_range C46 · no_notes_repo C46 · fetch_failed C46 C47 · unverified_excerpt C43 C46 | - |
 | verdicts (3) | breaking C44 · safe C26 · unknown C45 | - |

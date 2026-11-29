@@ -124,12 +124,13 @@ export function summarize(board: Board): Summary & { breakingNames: string[]; at
   };
 }
 
-export function headerLine(containers: ContainerRow[], requests: RequestRow[], now: Date, limit = 10): string {
+export function headerLine(containers: ContainerRow[], requests: RequestRow[], now: Date): string {
   const newest = Math.max(0, ...containers.map((c) => c.refreshedAt.getTime()));
   const minutes = newest ? Math.max(0, Math.floor((now.getTime() - newest) / 60_000)) : 0;
-  return `Inventário atualizado há ${minutes} min · ${updatesToday(requests, now)} de ${limit} atualizações hoje`;
+  return `Inventário atualizado há ${minutes} min · ${updatesToday(requests, now)} atualizações hoje`;
 }
 
+/** Requests of the São Paulo day; `refused` rows date from the removed daily limit and do not count. */
 export function updatesToday(requests: { outcome: string | null; requestedAt: Date }[], now: Date): number {
   const today = spDay(now);
   return requests.filter((r) => r.outcome !== "refused" && spDay(r.requestedAt) === today).length;

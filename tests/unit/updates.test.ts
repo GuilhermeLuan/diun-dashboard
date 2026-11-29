@@ -34,22 +34,15 @@ describe("update requests", () => {
     expect(db.select().from(updateRequest).all()).toHaveLength(2);
   });
 
-  test("C29 enforces the daily limit in sao paulo time", () => {
+  test("C29 has no daily limit", () => {
     const db = tempDb();
     for (let i = 0; i < 12; i++) addContainer(db, { name: `app${i}`, repo: `app${i}` });
-    // a request at 02:00Z belongs to the previous São Paulo day and does not count
-    db.insert(updateRequest).values({ container: "app11", requestedBy: "g", status: "done", outcome: "updated", requestedAt: new Date("2026-11-29T02:00:00Z") }).run();
-    db.insert(updateRequest).values({ container: "app11", requestedBy: "g", status: "refused", outcome: "refused", requestedAt: now }).run();
-    for (let i = 0; i < 10; i++) {
-      const r = requestUpdate(db, `app${i}`, "g@x", {}, now);
-      expect(r.status).toBe(202);
+    // the 11th and 12th requests of one São Paulo day are queued like the first
+    for (let i = 0; i < 12; i++) {
+      expect(requestUpdate(db, `app${i}`, "g@x", {}, now).status).toBe(202);
       db.update(updateRequest).set({ status: "done", outcome: "updated" }).where(eq(updateRequest.status, "queued")).run();
     }
-    const over = requestUpdate(db, "app10", "g@x", {}, now);
-    expect(over).toEqual({ status: 429, body: { error: "daily_limit", message: "Limite diário de atualizações atingido." } });
-    const last = db.select().from(updateRequest).all().at(-1)!;
-    expect(last).toMatchObject({ container: "app10", status: "refused", outcome: "refused" });
-    expect(requestUpdate(db, "app10", "g@x", {}, new Date("2026-11-30T03:30:00Z")).status).toBe(202);
+    expect(db.select().from(updateRequest).all().filter((r) => r.status === "refused")).toHaveLength(0);
   });
 
   test("C48 a breaking verdict does not refuse", () => {

@@ -78,12 +78,10 @@ One-way constraints: `UpdateEvent` unique on (`image`, `digest`); `ReleaseAnalys
 ```mermaid
 stateDiagram-v2
     [*] --> queued : user confirms, unit idle
-    [*] --> refused : user confirms, daily limit reached
     queued --> running : runner claims (one at a time)
     running --> done : outcome updated, no_update, backup_failed, rolled_back, rollback_unhealthy, failed
     running --> done : runner starts and finds it running (failed, interrupted)
     done --> [*]
-    refused --> [*]
 ```
 
 ## Surface
@@ -150,7 +148,7 @@ Every running container on init01 shows its installed version and whether the da
 12. The system SHALL set `updatable` false with `not_updatable_reason` `database` when the repo contains `postgres`, `pgvector`, `valkey`, `redis`, `vchord`, `couchdb` or `ferretdb`; `local-build` for local builds; `self` for containers of the dashboard's own compose project; `no_compose` when the container has no compose working-directory label; and true otherwise
     - `pgvector/pgvector:pg18` → `database`; `ghcr.io/ferretdb/postgres-documentdb` → `database`; `traefik:latest` → updatable; the `runner` container → `self`
 13. WHEN Guilherme opens `/` THEN the system SHALL show the dashboard in `.specs/features/diun-dashboard/captures/dashboard.png`, with containers that are not updatable and have a pending notice listed under "Só aviso" with the subtitle `banco de dados ou build local — sem botão` and no button
-14. The header SHALL read `Inventário atualizado há <n> min · <x> de 10 atualizações hoje`, where `<n>` counts from the newest `refreshed_at` and `<x>` counts today's `update_request` rows whose outcome is not `refused`, in the `America/Sao_Paulo` day
+14. The header SHALL read `Inventário atualizado há <n> min · <x> atualizações hoje`, where `<n>` counts from the newest `refreshed_at` and `<x>` counts today's `update_request` rows whose outcome is not `refused`, in the `America/Sao_Paulo` day
 15. WHILE no container has a pending update THEN the system SHALL show `Tudo em dia` in place of the "Pendentes" card, together with the header line of criterion 14
 16. WHILE the viewport is 390 px wide THEN the system SHALL show every pending row as a stacked card (name, versions, badge, summary, button) with no horizontal page scroll, the four counters in a two-column grid, and the confirmation dialog full-screen
 
@@ -181,7 +179,7 @@ One click queues an update; the runner takes a backup, recreates the unit and pu
 26. WHEN Guilherme uses "Atualizar" on a row whose verdict is `safe` THEN the system SHALL `POST /api/updates` with the container name, answer `202`, and show the row with the badge `Atualizando` and the disabled button `Atualizando…`
 27. IF the named container is unknown or not updatable THEN the system SHALL answer `422` `{ "error": "not_updatable", "message": "Este container não pode ser atualizado pelo dashboard." }` and queue nothing
 28. IF a request for any container of the same unit is `queued` or `running` THEN the system SHALL answer `409` with that request in the body and queue nothing
-29. IF 10 requests with an outcome other than `refused` already exist for the current `America/Sao_Paulo` day THEN the system SHALL store a `refused` request and answer `429` `{ "error": "daily_limit", "message": "Limite diário de atualizações atingido." }`
+29. The system SHALL NOT limit requests per day: the 11th request of a `America/Sao_Paulo` day is queued (`202`) like the first (user, after deploy: "vamos remover isso: Limite diário de atualizações atingido."); `refused` rows stored before the change still render in the history
 30. The runner SHALL execute at most one request at a time, oldest `queued` first, and set `started_at` when it claims it
 31. The runner SHALL take every parameter from Docker at execution time and only the container name from the request: the unit is the named container plus containers of the same compose project with the same `notes_repo`; containers whose network mode is `service:` or `container:` one of them are restarted with the unit
     - `immich_server` → unit `immich-server`, `immich-machine-learning`; `gluetun` → unit `gluetun`, restarts `qbittorrent`; `sonarr` → unit `sonarr` only, `radarr` untouched
@@ -192,7 +190,7 @@ One click queues an update; the runner takes a backup, recreates the unit and pu
 35. IF the archive would exceed 2048 MB or the backup fails THEN the runner SHALL restore the compose file, start the previous containers and finish with outcome `backup_failed` and the reason in `detail`
 36. WHEN every container of the unit is `running`, not restarting, not `unhealthy` and stable for 20 s within 180 s THEN the runner SHALL finish with outcome `updated`, the backup path and the previous image ids in `previous`
 37. IF the unit is not healthy within 180 s THEN the runner SHALL restore the compose file, retag the previous images, recreate the unit and finish with `rolled_back` when it is healthy again, or `rollback_unhealthy` when it is not
-38. WHEN the runner starts and finds a request `running` THEN it SHALL finish it with outcome `failed` and `detail` `interrupted`
+38. WHEN the runner starts and finds a request `running` with saved state THEN it SHALL restore the compose file, retag the previous images, recreate the unit and finish `rolled_back` with `detail` `A atualização foi interrompida (runner reiniciado); a versão anterior foi restaurada.` (or `rollback_unhealthy`); a `running` request with no saved state finishes `failed` / `interrupted`. The saved state (previous image ids and refs, compose dir, files, services, edited files) is written to `previous` before the first file edit (user, after deploy: "Caso tenha algo errado no meio do update, o docker precisa voltar a ativa")
 39. WHEN a request finishes THEN the system SHALL show its outcome on the row within 3 s of the next poll: `updated` drops the row from "Pendentes"; `rolled_back` shows the badge `Rollback feito`, the detail with the backup file name and the button `Tentar de novo`
 40. WHEN Guilherme uses `Tentar de novo` THEN the system SHALL queue the same container again under criteria 26-29, with the confirmation of criterion 44 when the verdict is not `safe`
 41. WHEN Guilherme opens the tab "Histórico" THEN the system SHALL show `.specs/features/diun-dashboard/captures/history.png`: the newest 100 requests, newest first, with columns Quando, Serviço, Versão, Resultado, Pedido por, Detalhe and result labels `Atualizado`, `Rollback feito`, `Precisa de atenção` (`rollback_unhealthy`), `Backup falhou`, `Sem novidade`, `Recusado`, `Falhou`
@@ -235,6 +233,7 @@ Homepage shows the dashboard's four counters as a widget, in the four-block layo
 55. IF `SUMMARY_TOKEN` is not set THEN the system SHALL answer `401` to every token request, so an empty header never matches
 56. The token SHALL only read the summary: `POST /api/updates` and `GET /api/updates/{id}` with only `X-Summary-Token` answer `401` (AD-004)
 57. The README SHALL carry the Homepage service entry: widget `type: customapi`, `url` to the web container on the internal Docker network, `headers` with `X-Summary-Token`, and mappings `pending` "Pendentes", `breaking` "Breaking", `oldest_days` "Dias de atraso", `attention` "Atenção", all `format: number`
+58. IF a step fails after the unit was stopped THEN the runner SHALL restore the compose file, retag the previous images, recreate the unit and finish `rolled_back` with `detail` `Erro no meio da atualização (<error>); a versão anterior está rodando.` (or `rollback_unhealthy`)
 
 ## Out of scope
 
@@ -263,7 +262,7 @@ Homepage shows the dashboard's four counters as a widget, in the four-block layo
 | Health check | container state and Docker healthcheck only, no HTTP probe | without an allow list there is no per-service URL | n |
 | How Homepage authenticates on `/api/summary` | read-only token in `X-Summary-Token`, from env `SUMMARY_TOKEN` | Homepage's customapi widget sends static headers and cannot hold a login session; the token cannot request updates | y |
 | Homepage widget blocks | Pendentes, Breaking, Dias de atraso, Atenção | the dashboard's four counters, matching the four blocks of the reference | y |
-| Day boundary for the daily limit | `America/Sao_Paulo` | init01's timezone | n |
+| Day boundary for the header's count | `America/Sao_Paulo` | init01's timezone | n |
 
 **Open questions:** none - all resolved or logged above.
 
