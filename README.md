@@ -40,7 +40,7 @@ Add to Homepage's `services.yaml`. Homepage and `diun-dashboard-web` share `prox
 - Infra:
     - Diun Dashboard:
         href: https://updates.dosk-homelab.com.br
-        icon: diun.png
+        icon: https://updates.dosk-homelab.com.br/apple-icon.png
         widget:
           type: customapi
           url: http://diun-dashboard-web:3000/api/summary

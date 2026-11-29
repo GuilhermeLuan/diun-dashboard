@@ -1,6 +1,6 @@
 # diun-dashboard proofs
 
-**HEAD**: a351d38
+**HEAD**: 3cb3f6c
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 69 pass, 0 fail
@@ -83,38 +83,38 @@
 
 ```
       Tests  58 passed (58)
-   Start at  14:56:41
-   Duration  2.07s (import 49%, tests 48%, transform 1%, worker 1%)
+   Start at  14:57:32
+   Duration  2.11s (import 48%, tests 48%, transform 3%, worker 1%)
 
     Isolate  12 workers spawned · ~42ms startup each (spawn + environment, per file)
-             at least ~463ms faster with isolate: false — reuses workers across files instead of one per file
+             at least ~460ms faster with isolate: false — reuses workers across files instead of one per file
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:56:41.507Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-11-29T17:57:33.066Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:56:41.553Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-11-29T17:57:33.112Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-11-29T17:56:41.636Z WARN [Better Auth]: Invalid password
+2026-11-29T17:57:33.196Z WARN [Better Auth]: Invalid password
 ```
 
 `Run e2e` - exit 0
 
 ```
-  ✓  13 [signed-in] › e2e/dashboard.spec.ts:33:1 › C16 phone width stacks rows without horizontal scroll (139ms)
-  ✓  14 [signed-in] › e2e/dashboard.spec.ts:50:1 › C26 safe update queues and shows atualizando (124ms)
+  ✓  13 [signed-in] › e2e/dashboard.spec.ts:33:1 › C16 phone width stacks rows without horizontal scroll (143ms)
+  ✓  14 [signed-in] › e2e/dashboard.spec.ts:50:1 › C26 safe update queues and shows atualizando (131ms)
   ✓  15 [signed-in] › e2e/dashboard.spec.ts:59:1 › C39 finished requests update the row (3.4s)
-  ✓  16 [signed-in] › e2e/dashboard.spec.ts:73:1 › C40 tentar de novo queues again (157ms)
-  ✓  17 [signed-in] › e2e/dashboard.spec.ts:84:3 › not safe › C40 tentar de novo queues again (191ms)
-  ✓  18 [signed-in] › e2e/dashboard.spec.ts:100:1 › C44 breaking dialog requires the acknowledgement (257ms)
-  ✓  19 [signed-in] › e2e/dashboard.spec.ts:123:1 › C45 unknown verdict opens the dialog with the reason (178ms)
-  ✓  20 [signed-in] › e2e/history.spec.ts:6:1 › C41 history lists newest requests first (183ms)
+  ✓  16 [signed-in] › e2e/dashboard.spec.ts:73:1 › C40 tentar de novo queues again (162ms)
+  ✓  17 [signed-in] › e2e/dashboard.spec.ts:84:3 › not safe › C40 tentar de novo queues again (190ms)
+  ✓  18 [signed-in] › e2e/dashboard.spec.ts:100:1 › C44 breaking dialog requires the acknowledgement (261ms)
+  ✓  19 [signed-in] › e2e/dashboard.spec.ts:123:1 › C45 unknown verdict opens the dialog with the reason (184ms)
+  ✓  20 [signed-in] › e2e/history.spec.ts:6:1 › C41 history lists newest requests first (225ms)
 
-  20 passed (10.0s)
-[WebServer] 2026-11-29T17:56:45.885Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+  20 passed (10.2s)
+[WebServer] 2026-11-29T17:57:37.586Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
 [WebServer] ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
-[WebServer] 2026-11-29T17:56:47.325Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-11-29T17:56:47.412Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-11-29T17:56:48.294Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-29T17:57:38.931Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-11-29T17:57:39.019Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-11-29T17:57:40.061Z WARN [Better Auth]: Invalid password
 ```
