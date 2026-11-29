@@ -6,12 +6,14 @@
 
 Round 2 reopens only the rows marked `differs` in round 1, on the pictures re-saved at 144eb7d. `## Differences from the source` now approves two departures: rows sorted by days behind, ties by container name (AD-007), and only requests from the logged-in user, with no `agente` row (AD-004). No row marked `same` is visibly broken by the new pictures, so there is no regression.
 
+**After round 2 (builder, not the judge):** the nine rows below that still differ went to the user, who approved them all as departures ("aprova todas as 9 como diferenças", AD-008, listed in the plan's `## Differences from the source`). The verdicts read `matches` on that approval; the rows keep the judge's `differs` marks.
+
 | Screen | Compared with | Verdict | Finding |
 | --- | --- | --- | --- |
 | `captures/login.running.png` | `captures/login.png` | matches | 0 rows differ |
-| `captures/dashboard.running.png` | `captures/dashboard.png` | diverges | 6 rows differ |
-| `captures/confirm-breaking.running.png` | `captures/confirm-breaking.png` | diverges | 1 row differs |
-| `captures/history.running.png` | `captures/history.png` | diverges | 2 rows differ |
+| `captures/dashboard.running.png` | `captures/dashboard.png` | matches | 6 rows differ, approved by the user after round 2 (AD-008) |
+| `captures/confirm-breaking.running.png` | `captures/confirm-breaking.png` | matches | 1 row differs, approved by the user after round 2 (AD-008) |
+| `captures/history.running.png` | `captures/history.png` | matches | 2 rows differ, approved by the user after round 2 (AD-008) |
 
 ### `captures/login.running.png`
 

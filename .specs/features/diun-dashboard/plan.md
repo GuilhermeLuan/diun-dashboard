@@ -271,6 +271,13 @@ Homepage shows the dashboard's four counters as a widget, in the four-block layo
 | --- | --- | --- |
 | dashboard.png: Immich first, before gluetun (22 days behind) | rows by days behind, ties by container name | y - AD-007 |
 | history.png: a row requested by `agente` | only requests from the logged-in user | y - AD-004 |
+| dashboard.png: subtitles `gluetun, qbittorrent`, `immich_server, immich_machine_learning`, `nextjs-app, job-server`, `planilha-db, estudo-livre-db-1` | `<container> · <project>` for one container, the unit's container names sorted for several | y - AD-008 |
+| dashboard.png: Uptime Kuma `2.0.1 → 2.0.2` with `Lendo 1 release…` before its analysis | `2.0.1 → 2` and `Analisando as release notes…` until the analysis exists | y - AD-008 |
+| dashboard.png: Streamystats `Atualizando: backup feito, aguardando health check (40 s)…` | one sentence for the whole run: `Atualizando: backup, recriação e health check em andamento…` | y - AD-008 |
+| dashboard.png and history.png: backup names `qbittorrent-20261129-1432.tar.gz`, `sonarr-20261129-1105.tar.gz` | names with seconds, `<container>-<YYYYmmdd-HHMMSS>.tar.gz` (Landing door) | y - AD-008 |
+| history.png: rollback detail `Health check falhou; versão anterior rodando.` | the plan's sentence `A nova imagem falhou no health check; a versão anterior está rodando. Backup: <file>` | y - AD-008 |
+| dashboard.png: Só aviso `Postgres` grouping two databases, `f9cf3e1 → novo digest` | one row per database container, `<digest> → <tag>` | y - AD-008 |
+| confirm-breaking.png: the dashboard behind the dialog | the dashboard with the rows above | y - AD-008 |
 
 ## Sources
 
