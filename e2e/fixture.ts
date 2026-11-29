@@ -34,7 +34,7 @@ export function resetFixture(o: Opts = {}) {
     c("uptime-kuma", "louislam/uptime-kuma", { tag: "2", version: "2.0.1", versionSource: "package", notesRepo: "louislam/uptime-kuma" }),
     c("streamystats-nextjs-app-1", "ghcr.io/fredrikburmester/streamystats-nextjs", { version: "2.9.0", versionSource: "label", notesRepo: "fredrikburmester/streamystats", project: "streamystats" }),
     c("qbittorrent", "lscr.io/linuxserver/qbittorrent", { version: "5.1.2", versionSource: "label", notesRepo: "qbittorrent/qBittorrent" }),
-    c("planilha-db", "postgres", { tag: "17-alpine", updatable: false, notUpdatableReason: "database", project: "rea-planilha-do-breno" }),
+    c("planilha-db", "postgres", { tag: "17-alpine", updatable: false, notUpdatableReason: "database", project: "rea-planilha-do-breno", digest: "sha256:f9cf3e1a2b7c" }),
   ]).run();
   if (o.empty) return db;
   const ev = (image: string, digest: string, receivedAt: Date, status = "update") => ({ image, digest, receivedAt, status });
@@ -43,10 +43,10 @@ export function resetFixture(o: Opts = {}) {
     ev("ghcr.io/immich-app/immich-machine-learning:v3.5.0", "sha256:ml", ago(5), "new"),
     ev("docker.io/qmcgaw/gluetun:latest", "sha256:gluetun-new", ago(22)),
     ev("lscr.io/linuxserver/sonarr:latest", "sha256:sonarr-new", ago(4)),
-    ev("docker.io/library/traefik:latest", "sha256:traefik-new", ago(3, 12)),
+    ev("docker.io/library/traefik:latest", "sha256:traefik-new", ago(4, 2)),
     ev("lscr.io/linuxserver/radarr:latest", "sha256:radarr-new", ago(3)),
-    ev("docker.io/louislam/uptime-kuma:2", "sha256:kuma-new", ago(2)),
-    ev("ghcr.io/fredrikburmester/streamystats-nextjs:latest", "sha256:stream-new", ago(1, 12)),
+    ev("docker.io/louislam/uptime-kuma:2", "sha256:kuma-new", ago(3, 1)),
+    ev("ghcr.io/fredrikburmester/streamystats-nextjs:latest", "sha256:stream-new", ago(2)),
     ev("lscr.io/linuxserver/qbittorrent:latest", "sha256:qbit-new", ago(1)),
     ev("docker.io/library/postgres:17-alpine", "sha256:pg-new", ago(1)),
   ]).run();
@@ -67,7 +67,7 @@ export function resetFixture(o: Opts = {}) {
   const rq = (container: string, status: string, outcome: string | null, requestedAt: Date, x: Partial<typeof updateRequest.$inferInsert> = {}) => ({ container, status, outcome, requestedAt, requestedBy: E2E_ENV.ADMIN_EMAIL, ...x });
   db.insert(updateRequest).values([
     rq("uptime-kuma", "done", "refused", ago(1, 2), { detail: "Limite diário de atualizações atingido.", fromVersion: "2.0.0", finishedAt: ago(1, 2) }),
-    rq("radarr", "done", "no_update", ago(1, 1), { detail: null, fromVersion: "5.26.1", finishedAt: ago(1, 1) }),
+    rq("radarr", "done", "no_update", ago(1, 1), { detail: "O pull não trouxe imagem nova.", fromVersion: "5.26.1", finishedAt: ago(1, 1) }),
     rq("sonarr", "done", "updated", ago(0, 4), { fromVersion: "4.0.14", backup: "/home/guilherme/diun-dashboard/backups/sonarr-20261129-110500.tar.gz", finishedAt: ago(0, 4) }),
     rq("qbittorrent", "done", "rolled_back", ago(0, 1), { fromVersion: "5.1.2", detail: "A nova imagem falhou no health check; a versão anterior está rodando. Backup: qbittorrent-20261129-1432.tar.gz", finishedAt: ago(0, 1) }),
     rq("streamystats-nextjs-app-1", "running", null, new Date(now - 60_000), { fromVersion: "2.9.0", startedAt: new Date(now - 50_000) }),

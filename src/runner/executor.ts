@@ -96,7 +96,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     for (const b of before) if ((await host.imageId(newRef(b.ref))) !== b.imageId) changed.push(b.name);
     if (!changed.length) {
       restoreFiles();
-      return finish(db, req.id, { outcome: "no_update" });
+      return finish(db, req.id, { outcome: "no_update", detail: "O pull não trouxe imagem nova." });
     }
 
     const stamp = new Date(host.now());

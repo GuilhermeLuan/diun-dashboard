@@ -14,13 +14,15 @@ const NOT_UPDATABLE: Record<string, string> = {
 
 function view(r: UnitRow, actionable: boolean): RowView {
   const a = r.analysis;
-  const reasonText = a?.verdict === "unknown" && a.reason ? UNKNOWN_REASON_TEXT[a.reason] : null;
+  const commitOnly = a?.reason === "no_range" && r.primary.versionSource === "commit";
+  const reasonText = a?.verdict === "unknown" && a.reason ? `${UNKNOWN_REASON_TEXT[a.reason]}${commitOnly ? " (só o commit)" : ""}` : null;
   const notUpdatable = r.containers.length ? NOT_UPDATABLE[r.primary.notUpdatableReason ?? ""] : null;
   return {
     container: r.primary.name,
     title: r.title,
     subtitle: r.subtitle,
-    from: r.candidate.from,
+    // a commit version reads "e524bca (2026-11-07)"; the row shows the hash
+    from: r.candidate.from.split(" (")[0],
     to: r.candidate.to,
     verdict: a ? (a.verdict as RowView["verdict"]) : "analyzing",
     excerpt: a?.excerpt ?? null,

@@ -8,6 +8,9 @@ import { loadBoard, loadHistory } from "@/server/board";
 
 const TONE: Record<string, Tone> = { updated: "safe", rolled_back: "danger", rollback_unhealthy: "danger", backup_failed: "danger", failed: "danger", no_update: "unknown", refused: "unknown" };
 
+// requested_by holds the account e-mail; the table shows its local part as a name
+const displayName = (email: string) => email.split("@")[0].replace(/^./, (c) => c.toUpperCase());
+
 export default function HistoryPage() {
   const now = new Date();
   const rows = loadHistory(db());
@@ -31,7 +34,7 @@ export default function HistoryPage() {
                 <span className="font-semibold">{c ? titleFor(c) : r.container}</span>
                 <span className="font-mono">{r.fromVersion ?? "?"} → {r.targetVersion ?? c?.tag ?? "latest"}</span>
                 <span>{HISTORY_LABELS[outcome] ? <Badge tone={TONE[outcome]}>{HISTORY_LABELS[outcome]}</Badge> : <Badge tone="info">{outcome === "running" ? "Atualizando" : "Na fila"}</Badge>}</span>
-                <span className="text-muted">{r.requestedBy}</span>
+                <span className="text-muted">{displayName(r.requestedBy)}</span>
                 <span className="text-muted">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
               </div>
             );
