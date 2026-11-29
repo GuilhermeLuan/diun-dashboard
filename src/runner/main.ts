@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { db } from "@/lib/db";
+import { inventoryPending } from "@/server/board";
 import { analyzePending } from "./analyzer";
 import { dockerHost, dockerReader } from "./docker";
 import { claimNext, processRequest, recoverInterrupted } from "./executor";
@@ -30,7 +31,7 @@ async function main() {
       // processRequest already re-ran the inventory before writing done
       log(`update ${req.id} ${req.container}: done`);
       lastRefresh = Date.now();
-    } else if (Date.now() - lastRefresh >= SIX_HOURS) {
+    } else if (Date.now() - lastRefresh >= SIX_HOURS || inventoryPending(db())) {
       await refresh().catch((e) => log(`inventory failed: ${e.message}`));
       lastRefresh = Date.now();
     } else {

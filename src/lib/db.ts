@@ -72,6 +72,17 @@ export const updateRequest = sqliteTable("update_request", {
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
 });
 
+/** A version the user chose to skip; a newer candidate brings the row back. */
+export const dismissal = sqliteTable("dismissal", {
+  unitKey: text("unit_key").notNull(),
+  toVersion: text("to_version").notNull(),
+  dismissedBy: text("dismissed_by").notNull(),
+  dismissedAt: integer("dismissed_at", { mode: "timestamp_ms" }).notNull(),
+}, (t) => [uniqueIndex("dismissal_unit_version").on(t.unitKey, t.toVersion)]);
+
+/** Small key/value flags shared by web and runner (e.g. inventory_requested_at). */
+export const setting = sqliteTable("setting", { key: text("key").primaryKey(), value: text("value").notNull() });
+
 const DDL = `
 CREATE TABLE IF NOT EXISTS container (
   name TEXT PRIMARY KEY, image TEXT NOT NULL, repo TEXT NOT NULL, tag TEXT NOT NULL, tag_kind TEXT NOT NULL,
@@ -89,6 +100,10 @@ CREATE TABLE IF NOT EXISTS update_request (
   id INTEGER PRIMARY KEY AUTOINCREMENT, container TEXT NOT NULL, unit TEXT, requested_by TEXT NOT NULL,
   target_version TEXT, from_version TEXT, analysis_id INTEGER, status TEXT NOT NULL, outcome TEXT, detail TEXT,
   backup TEXT, previous TEXT, requested_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER);
+CREATE TABLE IF NOT EXISTS dismissal (
+  unit_key TEXT NOT NULL, to_version TEXT NOT NULL, dismissed_by TEXT NOT NULL, dismissed_at INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS dismissal_unit_version ON dismissal(unit_key, to_version);
+CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
 export type Db = BetterSQLite3Database & { $client: Database.Database };

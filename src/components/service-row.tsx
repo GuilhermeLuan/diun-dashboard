@@ -34,6 +34,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   const [running, setRunning] = useState<number | null>(row.running);
   const [dialog, setDialog] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => setRunning(row.running), [row.running]);
 
@@ -59,6 +60,34 @@ export function ServiceRow({ row }: { row: RowView }) {
     if (res.status === 202) setRunning(body.id);
     else if (res.status === 409) setRunning(body.request.id);
     else setError(body.message);
+    router.refresh();
+  }
+
+  useEffect(() => {
+    if (!checking) return;
+    const t = setInterval(async () => {
+      const res = await fetch("/api/inventory");
+      if (res.ok && !(await res.json()).pending) {
+        clearInterval(t);
+        setChecking(false);
+        router.refresh();
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [checking, router]);
+
+  async function recheck() {
+    setError(null);
+    const res = await fetch("/api/inventory", { method: "POST" });
+    if (res.ok) setChecking(true);
+    else setError("Não deu para pedir a verificação.");
+  }
+
+  async function dismiss() {
+    if (!confirm(`Ignorar ${row.title} ${row.to}? A linha volta quando sair uma versão mais nova.`)) return;
+    setError(null);
+    const res = await fetch("/api/updates/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container }) });
+    if (!res.ok) setError((await res.json().catch(() => ({}))).message ?? "Não deu para ignorar.");
     router.refresh();
   }
 
@@ -95,11 +124,21 @@ export function ServiceRow({ row }: { row: RowView }) {
         <p title={summary} className="line-clamp-3 text-[13px] text-muted [overflow-wrap:anywhere]">{summary}</p>
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
       </div>
-      {row.actionable && (
-        <Button variant={button[0]} disabled={!!running} onClick={onAction} className="self-start md:self-auto">
-          {button[1]}
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-1 self-start md:w-[190px] md:shrink-0 md:flex-col md:items-stretch md:self-auto">
+        {row.actionable && (
+          <Button variant={button[0]} disabled={!!running} onClick={onAction}>
+            {button[1]}
+          </Button>
+        )}
+        <div className="flex gap-1 md:justify-center">
+          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={!!running || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
+            {checking ? "Verificando…" : "Já atualizei"}
+          </Button>
+          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={!!running} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
+            Ignorar versão
+          </Button>
+        </div>
+      </div>
       {dialog && <ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} />}
     </div>
   );
