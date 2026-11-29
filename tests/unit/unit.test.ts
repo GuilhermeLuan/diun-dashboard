@@ -59,3 +59,13 @@ describe("update unit", () => {
     expect(editComposeTags("services:\n  a:\n    image: localhost:5000/app\n", ["a"], "1.2.0")).toBe("services:\n  a:\n    image: localhost:5000/app:1.2.0\n");
   });
 });
+
+import { backupArgs } from "@/runner/docker";
+
+test("C34 archives with mode 600 into the backup dir", () => {
+  const { measure, archive } = backupArgs(["/home/guilherme/arr-stack/config", "volume:arr_db"], "/home/guilherme/diun-dashboard/backups/sonarr-20261129-120000.tar.gz");
+  expect(measure).toEqual(["run", "--rm", "--network", "none", "-v", "/home/guilherme/arr-stack/config:/in/p0:ro", "-v", "arr_db:/in/v1:ro", "alpine:3.20", "du", "-sm", "/in"]);
+  expect(archive).toContain("/home/guilherme/diun-dashboard/backups:/out");
+  expect(archive.at(-2)).toContain('chmod 600 "/out/$0"');
+  expect(archive.at(-1)).toBe("sonarr-20261129-120000.tar.gz");
+});

@@ -1,0 +1,90 @@
+import { describe, expect, test } from "vitest";
+import { releaseAnalysis, updateEvent } from "@/lib/db";
+import { analyzePending, type Fetch } from "@/runner/analyzer";
+import { addContainer, tempDb } from "../helpers/db";
+
+const now = new Date("2026-11-29T15:00:00Z");
+const notes = "BREAKING: DB_HOSTNAME, DB_USERNAME, DB_PASSWORD and DB_DATABASE_NAME have been renamed to IMMICH_DB_*. Update your .env before upgrading.";
+
+function fakeFetch(opts: { github?: "ok" | "fail" | "timeout"; answer?: object } = {}) {
+  const calls: string[] = [];
+  const fn: Fetch = async (url, init) => {
+    calls.push(String(url));
+    if (String(url).includes("api.github.com")) {
+      if (opts.github === "fail") return new Response("{}", { status: 502 });
+      if (opts.github === "timeout") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      return Response.json([
+        { tag_name: "v3.5.0", body: notes, prerelease: false },
+        { tag_name: "v3.5.0-rc.1", body: "rc", prerelease: true },
+        { tag_name: "v3.4.4", body: "fixes", prerelease: false },
+        { tag_name: "v3.4.3", body: "fixes", prerelease: false },
+        { tag_name: "v3.4.2", body: "old", prerelease: false },
+      ]);
+    }
+    const sent = JSON.parse(String(init?.body));
+    expect(sent.model).toBe("deepseek-chat");
+    expect(sent.messages[1].content).toContain("## v3.5.0");
+    expect(sent.messages[1].content).not.toContain("rc");
+    return Response.json({ choices: [{ message: { content: JSON.stringify(opts.answer ?? { verdict: "breaking", excerpt: "DB_HOSTNAME, DB_USERNAME, DB_PASSWORD and DB_DATABASE_NAME have been renamed to IMMICH_DB_*", summary: "Renomeie as variáveis DB_*." }) } }] });
+  };
+  return { fn, calls };
+}
+
+function immich(db = tempDb(), o: { notesRepo?: string | null; version?: string | null; versionSource?: string } = {}) {
+  addContainer(db, { name: "immich_server", repo: "ghcr.io/immich-app/immich-server", project: "immich", tagKind: "fixed", tag: "v3.4.2", notesRepo: "notesRepo" in o ? o.notesRepo : "immich-app/immich", version: "version" in o ? o.version : "v3.4.2", versionSource: o.versionSource ?? "tag" });
+  db.insert(updateEvent).values({ receivedAt: now, status: "new", image: "ghcr.io/immich-app/immich-server:v3.5.0", digest: "sha256:x", candidateVersion: "v3.5.0" }).run();
+  return db;
+}
+
+describe("release analyzer", () => {
+  test("C42 analyses a range only once", async () => {
+    const db = immich();
+    const f = fakeFetch();
+    expect(await analyzePending(db, f.fn, now)).toBe(1);
+    expect(await analyzePending(db, f.fn, now)).toBe(0);
+    expect(f.calls.filter((u) => u.includes("deepseek"))).toHaveLength(1);
+    const [a] = db.select().from(releaseAnalysis).all();
+    expect(a).toMatchObject({ notesRepo: "immich-app/immich", fromVersion: "v3.4.2", toVersion: "v3.5.0", verdict: "breaking", releases: JSON.stringify(["v3.5.0", "v3.4.4", "v3.4.3"]), model: "deepseek-chat" });
+  });
+
+  test("C43 rejects an unverified excerpt", async () => {
+    const db = immich();
+    await analyzePending(db, fakeFetch({ answer: { verdict: "breaking", excerpt: "all data will be deleted", summary: "x" } }).fn, now);
+    expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason: "unverified_excerpt", excerpt: null });
+  });
+
+  test("C46 skips the model without a range or notes repo", async () => {
+    const gluetun = (o: { notesRepo: string | null; version: string | null; versionSource: string | null }) => {
+      const db = tempDb();
+      addContainer(db, { name: "gluetun", repo: "qmcgaw/gluetun", digest: "sha256:old", ...o });
+      db.insert(updateEvent).values({ receivedAt: now, status: "update", image: "docker.io/qmcgaw/gluetun:latest", digest: "sha256:new" }).run();
+      return db;
+    };
+    const cases = [
+      [gluetun({ notesRepo: null, version: "v3.40.0", versionSource: "label" }), "no_notes_repo"],
+      [gluetun({ notesRepo: "qdm12/gluetun", version: null, versionSource: null }), "no_range"],
+      [gluetun({ notesRepo: "qdm12/gluetun", version: "e524bca (2026-11-29)", versionSource: "commit" }), "no_range"],
+    ] as const;
+    for (const [db, reason] of cases) {
+      const f = fakeFetch();
+      expect(await analyzePending(db, f.fn, now)).toBe(0);
+      expect(f.calls).toEqual([]);
+      expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason });
+      // a second run neither calls out nor adds a row
+      await analyzePending(db, f.fn, now);
+      expect(db.select().from(releaseAnalysis).all()).toHaveLength(1);
+    }
+  });
+
+  test("C47 stores fetch_failed and retries", async () => {
+    for (const github of ["fail", "timeout"] as const) {
+      const db = immich();
+      await analyzePending(db, fakeFetch({ github }).fn, now);
+      expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason: "fetch_failed" });
+      const f = fakeFetch();
+      expect(await analyzePending(db, f.fn, now)).toBe(1);
+      expect(db.select().from(releaseAnalysis).all()).toHaveLength(1);
+      expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "breaking", reason: null });
+    }
+  });
+});

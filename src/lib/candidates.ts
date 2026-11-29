@@ -2,7 +2,7 @@ import { compareVersions, parseVersion, splitImage } from "./versions";
 import { spDay } from "./time";
 
 export type ContainerRow = {
-  name: string; image: string; repo: string; tag: string; tagKind: string; version: string | null;
+  name: string; image: string; repo: string; tag: string; tagKind: string; version: string | null; versionSource?: string | null;
   digest: string | null; notesRepo: string | null; project: string | null; composeService: string | null;
   updatable: boolean; notUpdatableReason: string | null; refreshedAt: Date;
 };
