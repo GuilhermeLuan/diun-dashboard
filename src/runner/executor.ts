@@ -1,0 +1,135 @@
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { and, asc, eq } from "drizzle-orm";
+import { container, updateRequest, type Db } from "@/lib/db";
+import { archiveName, archivesToPrune, backupSources, editComposeTags, resolveUnit, type ContainerInfo, type Unit } from "./unit";
+
+export type ContainerState = { status: string; restarting: boolean; health: string | null };
+
+export interface Host {
+  listContainers(): Promise<ContainerInfo[]>;
+  compose(dir: string, files: string[], args: string[]): Promise<void>;
+  imageId(ref: string): Promise<string | null>;
+  state(service: Unit, name: string): Promise<ContainerState | null>;
+  tag(imageId: string, ref: string): Promise<void>;
+  backup(sources: string[], outFile: string, limitMb: number): Promise<void>;
+  listFiles(dir: string): Promise<string[]>;
+  remove(path: string): Promise<void>;
+  sleep(ms: number): Promise<void>;
+  now(): number;
+}
+
+export type Settings = { backupDir: string; backupLimitMb: number; healthTimeoutMs: number; stableMs: number; pollMs: number };
+export const DEFAULT_SETTINGS: Settings = {
+  backupDir: process.env.BACKUP_DIR ?? "/home/guilherme/diun-dashboard/backups",
+  backupLimitMb: Number(process.env.BACKUP_LIMIT_MB ?? 2048),
+  healthTimeoutMs: 180_000,
+  stableMs: 20_000,
+  pollMs: 5_000,
+};
+
+type Req = typeof updateRequest.$inferSelect;
+
+/** Oldest queued request, moved to running; null when none or when one already runs. */
+export function claimNext(db: Db, now = new Date()): Req | null {
+  return db.transaction((tx) => {
+    if (tx.select().from(updateRequest).where(eq(updateRequest.status, "running")).get()) return null;
+    const next = tx.select().from(updateRequest).where(eq(updateRequest.status, "queued")).orderBy(asc(updateRequest.id)).get();
+    if (!next) return null;
+    tx.update(updateRequest).set({ status: "running", startedAt: now }).where(and(eq(updateRequest.id, next.id), eq(updateRequest.status, "queued"))).run();
+    return { ...next, status: "running", startedAt: now };
+  });
+}
+
+export function markInterrupted(db: Db, now = new Date()): number {
+  return db.update(updateRequest).set({ status: "done", outcome: "failed", detail: "interrupted", finishedAt: now }).where(eq(updateRequest.status, "running")).run().changes;
+}
+
+function finish(db: Db, id: number, fields: Partial<Req>) {
+  db.update(updateRequest).set({ status: "done", finishedAt: new Date(), ...fields, detail: fields.detail?.slice(0, 300) ?? null }).where(eq(updateRequest.id, id)).run();
+}
+
+async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
+  const deadline = host.now() + s.healthTimeoutMs;
+  let stableSince: number | null = null;
+  while (host.now() <= deadline) {
+    let good = true;
+    for (const m of unit.members) {
+      const st = await host.state(unit, m.name);
+      if (!st || st.status !== "running" || st.restarting || st.health === "starting" || st.health === "unhealthy") good = false;
+    }
+    if (good) {
+      stableSince ??= host.now();
+      if (host.now() - stableSince >= s.stableMs) return true;
+    } else stableSince = null;
+    await host.sleep(s.pollMs);
+  }
+  return false;
+}
+
+export async function processRequest(db: Db, host: Host, req: Req, s: Settings = DEFAULT_SETTINGS): Promise<void> {
+  const edited: string[] = [];
+  const restoreFiles = () => { for (const f of edited) copyFileSync(`${f}.diun-dashboard.bak`, f); };
+  try {
+    const notes = new Map(db.select().from(container).all().map((c) => [c.name, c]));
+    const infos = (await host.listContainers()).map((c) => ({ ...c, notesRepo: notes.get(c.name)?.notesRepo ?? null }));
+    const unit = resolveUnit(infos, req.container);
+    if (!unit) return finish(db, req.id, { outcome: "failed", detail: "Container não encontrado ou sem compose." });
+    db.update(updateRequest).set({ unit: JSON.stringify(unit.services) }).where(eq(updateRequest.id, req.id)).run();
+
+    const before = unit.members.map((m) => ({ name: m.name, ref: m.image, imageId: m.imageId }));
+    const fixed = !!req.targetVersion && notes.get(req.container)?.tagKind === "fixed";
+    const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + req.targetVersion : ref);
+    if (fixed) {
+      for (const f of unit.files.filter((f) => existsSync(f))) {
+        const text = readFileSync(f, "utf8");
+        const next = editComposeTags(text, unit.services, req.targetVersion!);
+        if (next === text) continue;
+        copyFileSync(f, `${f}.diun-dashboard.bak`);
+        writeFileSync(f, next);
+        edited.push(f);
+      }
+    }
+    const services = unit.services;
+    await host.compose(unit.dir, unit.files, ["pull", ...services]);
+    const changed: string[] = [];
+    for (const b of before) if ((await host.imageId(newRef(b.ref))) !== b.imageId) changed.push(b.name);
+    if (!changed.length) {
+      restoreFiles();
+      return finish(db, req.id, { outcome: "no_update" });
+    }
+
+    const stamp = new Date(host.now());
+    const archive = join(s.backupDir, archiveName(req.container, stamp));
+    await host.compose(unit.dir, unit.files, ["stop", ...services]);
+    const sources = backupSources(unit);
+    try {
+      if (sources.length) await host.backup(sources, archive, s.backupLimitMb);
+    } catch (e) {
+      restoreFiles();
+      for (const b of before) await host.tag(b.imageId, b.ref);
+      await host.compose(unit.dir, unit.files, ["start", ...services]);
+      return finish(db, req.id, { outcome: "backup_failed", detail: (e as Error).message });
+    }
+    const backup = sources.length ? archive : null;
+    if (backup) for (const old of archivesToPrune(await host.listFiles(s.backupDir), req.container)) await host.remove(join(s.backupDir, old));
+
+    await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", ...services]);
+    if (unit.dependents.length) await host.compose(unit.dir, unit.files, ["restart", ...unit.dependents]);
+    const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
+    if (await healthy(host, unit, s)) return finish(db, req.id, { outcome: "updated", backup, previous });
+
+    restoreFiles();
+    for (const b of before) await host.tag(b.imageId, b.ref);
+    await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...services]);
+    const back = await healthy(host, unit, s);
+    const name = backup ? basename(backup) : "sem backup";
+    return finish(db, req.id, back
+      ? { outcome: "rolled_back", backup, previous, detail: `A nova imagem falhou no health check; a versão anterior está rodando. Backup: ${name}` }
+      : { outcome: "rollback_unhealthy", backup, previous, detail: `A versão anterior foi restaurada mas não passou no health check. Backup: ${name}` });
+  } catch (e) {
+    // a half-done update must not leave the compose file pointing at a tag that is not running
+    restoreFiles();
+    return finish(db, req.id, { outcome: "failed", detail: (e as Error).message });
+  }
+}
