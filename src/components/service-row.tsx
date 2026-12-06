@@ -125,6 +125,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   }
   if (row.offline) {
     badge = ["unknown", "Offline"];
+    button = ["secondary", "Atualizar"];
     summary = `${row.host} não respondeu desde ${row.offline}. Mostrando o último estado conhecido.`;
   }
   const blocked = !!running || !!row.offline || row.rollingBack;
@@ -145,9 +146,9 @@ export function ServiceRow({ row }: { row: RowView }) {
         </button>
         <div className="flex flex-col gap-1">
           <span className="text-[15px] font-semibold">{row.title}</span>
-          <span className="flex items-center gap-1.5 text-xs text-muted">
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
             {row.subtitle}
-            {row.hostTag && <span data-testid="host-tag" className="rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{row.hostTag}</span>}
+            {row.hostTag && <span data-testid="host-tag" className="whitespace-nowrap rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{row.hostTag}</span>}
           </span>
         </div>
       </div>

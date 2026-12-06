@@ -227,7 +227,7 @@ Proof: browser - reach the state, save captures/remote-host.running.png
 
 ## Handoff
 
-- **Settled mid-build:** none
+- **Settled mid-build:** the breaking box of the panel reads "Trecho de <versão> · release notes" - user: "Trecho de <versão> · release notes (Recomendado)" (AD-012); the existing e2e C13 and C16 were already failing at the start (ghost buttons added by an earlier commit) and now name the "Atualizar" button
 - **Dispatched:** none
 - **Boundary:** none
 - **Abandoned:** none

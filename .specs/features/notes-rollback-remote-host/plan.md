@@ -264,7 +264,11 @@ The runner on init01 reaches hosts declared in `config/hosts.json` over SSH and 
 
 ## Differences from the source
 
-None - the product matches the source. The blue "PROPOSTA PARA VALIDAR" boxes, the section captions ("Host ligado", "Dashboard — durante") and the sample names, versions and times in the captures are review notes and sample data, not UI to build.
+| Source shows | Product shows | Confirmed |
+| --- | --- | --- |
+| `security-mark.png`: the breaking box titled "Breaking change · v1.119.0 · release notes" | "Trecho de v1.119.0 · release notes", as `notes-panel.png` draws it | y - AD-012 |
+
+The blue "PROPOSTA PARA VALIDAR" boxes, the section captions ("Host ligado", "Dashboard — durante") and the sample names, versions and times in the captures are review notes and sample data, not UI to build.
 
 ## Sources
 

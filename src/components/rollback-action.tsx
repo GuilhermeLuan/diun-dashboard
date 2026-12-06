@@ -24,7 +24,7 @@ export function RollbackAction({ view, enabled }: { view: RollbackView; enabled:
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden><path d={UNDO} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         Rollback
       </Button>
-      {!enabled && <span className="text-[11px] text-muted">Imagem antiga removida do host</span>}
+      {!enabled && <span className="max-w-[150px] text-[11px] leading-[14px] text-muted">Imagem antiga removida do host</span>}
       {dialog && <RollbackDialog view={view} onClose={() => setDialog(false)} />}
     </div>
   );

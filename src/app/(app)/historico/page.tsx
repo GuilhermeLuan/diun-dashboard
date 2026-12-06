@@ -48,7 +48,7 @@ export default function HistoryPage() {
                 <span>{formatWhen(r.requestedAt, now)}</span>
                 <span className="flex flex-col items-start gap-1">
                   <span className="font-semibold">{c ? titleFor(c) : r.container}</span>
-                  {hostOf(r) !== LOCAL_HOST && <span data-testid="host-tag" className="rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{hostOf(r)}</span>}
+                  {hostOf(r) !== LOCAL_HOST && <span data-testid="host-tag" className="whitespace-nowrap rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{hostOf(r)}</span>}
                 </span>
                 <span className="flex items-center gap-1.5 font-mono">{r.fromVersion ?? "?"}<Arrow />{toVersion(r, c?.tag)}</span>
                 <span><Badge tone={TONE[outcome] ?? "unknown"}>{HISTORY_LABELS[outcome] ?? outcome}</Badge></span>

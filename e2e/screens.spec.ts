@@ -90,11 +90,12 @@ function bookorbitHistory() {
   db.insert(container).values([c("bookorbit", "ghcr.io/bookorbit/bookorbit", { tag: "v3.12.0", tagKind: "fixed", version: "v3.12.0", notesRepo: "bookorbit/bookorbit" }), c("streamystats", "ghcr.io/fredrikburmester/streamystats-nextjs", { notesRepo: "fredrikburmester/streamystats" }), c("gluetun", "qmcgaw/gluetun", { notesRepo: "qdm12/gluetun" })]).run();
   const at = (d: number, h: number, m: number) => { const x = new Date(Date.now() - d * DAY); x.setHours(h, m, 0, 0); return x; };
   const row = (container: string, when: Date, x: Partial<typeof updateRequest.$inferInsert>) => ({ container, status: "done", requestedBy: E2E_ENV.ADMIN_EMAIL, requestedAt: when, finishedAt: when, ...x });
+  // oldest first: "Histórico" lists newest first by id
   db.insert(updateRequest).values([
-    row("bookorbit", at(0, 11, 19), { outcome: "updated", fromVersion: "v3.11.0", targetVersion: "v3.12.0", backup: "/b/bookorbit-app-20261206-111948.tar.gz", previous: JSON.stringify({ images: { a: "x" }, tag: "v3.11.0" }), rollbackReady: true }),
-    row("streamystats", at(2, 11, 40), { outcome: "updated", fromVersion: "2", targetVersion: "latest", backup: "/b/streamystats-20261204-114012.tar.gz", previous: JSON.stringify({ images: { a: "y" }, tag: null }), rollbackReady: false }),
-    row("bookorbit", at(3, 9, 2), { outcome: "updated", fromVersion: "v3.10.0", targetVersion: "v3.11.0", backup: "/b/bookorbit-app-20261203-090211.tar.gz" }),
     row("gluetun", at(4, 18, 30), { outcome: "rolled_back", fromVersion: "v3.40.0", targetVersion: "v3.41.0", detail: "A nova imagem falhou no health check; a versão anterior está rodando." }),
+    row("bookorbit", at(3, 9, 2), { outcome: "updated", fromVersion: "v3.10.0", targetVersion: "v3.11.0", backup: "/b/bookorbit-app-20261203-090211.tar.gz" }),
+    row("streamystats", at(2, 11, 40), { outcome: "updated", fromVersion: "2", targetVersion: "latest", backup: "/b/streamystats-20261204-114012.tar.gz", previous: JSON.stringify({ images: { a: "y" }, tag: null }), rollbackReady: false }),
+    row("bookorbit", at(0, 11, 19), { outcome: "updated", fromVersion: "v3.11.0", targetVersion: "v3.12.0", backup: "/b/bookorbit-app-20261206-111948.tar.gz", previous: JSON.stringify({ images: { a: "x" }, tag: "v3.11.0" }), rollbackReady: true }),
   ]).run();
   return db;
 }
@@ -117,7 +118,7 @@ test("rollback-dialog", async ({ page }) => {
 
 test("rollback-states", async ({ page }) => {
   const db = bookorbitHistory();
-  const book = db.select().from(updateRequest).all()[0];
+  const book = db.select().from(updateRequest).all().find((r) => r.container === "bookorbit" && r.rollbackReady)!;
   // during: a rollback is running
   const running = db.insert(updateRequest).values({ container: "bookorbit", kind: "rollback", rollbackOf: book.id, status: "running", requestedBy: E2E_ENV.ADMIN_EMAIL, requestedAt: new Date(), fromVersion: "v3.12.0", targetVersion: "v3.11.0" }).returning().get();
   await page.goto("/");
@@ -137,7 +138,7 @@ test("rollback-states", async ({ page }) => {
 test("remote-host", async ({ page }) => {
   const seed = (offline: boolean) => {
     const db = put(
-      [{ host: "pc-console", name: "immich_machine_learning", repo: "ghcr.io/immich-app/immich-machine-learning", tag: "v3.4.2-cuda", tagKind: "fixed", version: "v3.4.2-cuda", notesRepo: "immich-app/immich", project: "immich_remote_ml", composeService: "immich_machine_learning", projectDir: "/h/ml" }],
+      [{ host: "pc-console", name: "immich_machine_learning", repo: "ghcr.io/immich-app/immich-machine-learning", tag: "v3.4.2-cuda", tagKind: "fixed", version: "v3.4.2-cuda", notesRepo: "immich-app/immich", project: "immich_machine_learning", composeService: "immich_machine_learning", projectDir: "/h/ml" }],
       [["ghcr.io/immich-app/immich-machine-learning:v3.5.0-cuda", "m", 3, "new"]],
       [{ notesRepo: "immich-app/immich", fromVersion: "v3.4.2-cuda", toVersion: "v3.5.0-cuda", summary: "Atualiza modelos de reconhecimento facial. Nada para ajustar.", releases: rel("v3.5.0") }],
     );
