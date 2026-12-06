@@ -11,6 +11,8 @@ export type MemOpts = {
   composeError?: (args: string[]) => string | null;
   /** the image id a ref resolves to after a pull */
   pulled?: (ref: string) => string | null;
+  /** archives already in the backup directory */
+  archives?: string[];
 };
 
 const healthy: ContainerState = { status: "running", restarting: false, health: "healthy" };
@@ -34,7 +36,7 @@ export function memHost(o: MemOpts) {
     state: async () => (o.health ?? (() => healthy))(phase),
     tag: async (id, ref) => { log.push(`tag ${id} ${ref}`); },
     backup: async (sources, out, limit) => { log.push(`backup ${sources.join(",")} -> ${out} limit ${limit}`); },
-    listFiles: async (dir) => { log.push(`ls ${dir}`); return ["bookorbit-20261101-000000.tar.gz", "bookorbit-20261102-000000.tar.gz", "bookorbit-20261103-000000.tar.gz"]; },
+    listFiles: async (dir) => { log.push(`ls ${dir}`); return o.archives ?? []; },
     remove: async (p) => { log.push(`rm ${p}`); },
     exists: async (p) => files.has(p),
     readFile: async (p) => { if (!files.has(p)) throw new Error(`ENOENT ${p}`); return files.get(p)!; },
