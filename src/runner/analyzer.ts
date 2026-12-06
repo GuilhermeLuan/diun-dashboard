@@ -1,15 +1,15 @@
 import { eq } from "drizzle-orm";
 import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { buildBoard } from "@/lib/candidates";
-import { selectReleases, verifyVerdict, type Release } from "@/lib/analysis";
+import { selectReleases, verifySecurity, verifyVerdict, type Release } from "@/lib/analysis";
 import { compareVersions, parseVersion } from "@/lib/versions";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
 
 const PROMPT = `Você analisa release notes de um app self-hosted antes de uma atualização.
-Responda só com JSON: {"verdict": "breaking" | "safe", "excerpt": "<frase copiada literalmente das notas que mostra a breaking change, ou vazio>", "summary": "<2 ou 3 linhas em português sobre o que muda para quem atualiza>"}.
-"breaking" quando a atualização exige ação manual (variáveis renomeadas, migração, configuração removida, versão mínima) ou pode quebrar o app. O excerpt deve ser copiado das notas sem nenhuma alteração.`;
+Responda só com JSON: {"verdict": "breaking" | "safe", "excerpt": "<frase copiada literalmente das notas que mostra a breaking change, ou vazio>", "summary": "<2 ou 3 linhas em português sobre o que muda para quem atualiza>", "security_excerpt": "<frase copiada literalmente das notas que mostra uma correção de segurança (CVE, vulnerabilidade, falha de segurança), ou vazio>"}.
+"breaking" quando a atualização exige ação manual (variáveis renomeadas, migração, configuração removida, versão mínima) ou pode quebrar o app. O excerpt e o security_excerpt devem ser copiados das notas sem nenhuma alteração. O veredito e a correção de segurança são independentes.`;
 
 async function releasesOf(fetchFn: Fetch, repo: string): Promise<Release[]> {
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "diun-dashboard" };
@@ -19,7 +19,7 @@ async function releasesOf(fetchFn: Fetch, repo: string): Promise<Release[]> {
   return (await res.json()) as Release[];
 }
 
-async function askModel(fetchFn: Fetch, notes: string): Promise<{ verdict?: unknown; excerpt?: unknown; summary?: unknown }> {
+async function askModel(fetchFn: Fetch, notes: string): Promise<{ verdict?: unknown; excerpt?: unknown; summary?: unknown; security_excerpt?: unknown }> {
   const res = await fetchFn("https://api.deepseek.com/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY ?? ""}` },
@@ -44,7 +44,9 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     const prior = existing.find((a) => a.notesRepo === key.notesRepo && a.fromVersion === key.fromVersion && a.toVersion === key.toVersion);
     // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
     // no_range is retried too: it costs one GitHub call and no model call, and the release may appear later
-    if (prior && (!["fetch_failed", "no_range"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
+    // an analysis from before the security mark existed is read once more, but only if its notes were read (releases)
+    const reread = !!prior && prior.security == null && !!prior.releases && prior.releases !== "[]";
+    if (prior && !reread && (!["fetch_failed", "no_range"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
     let result: Partial<typeof releaseAnalysis.$inferInsert>;
     const versionKnown = !!c.version && c.versionSource !== "commit" && !!parseVersion(c.version);
     if (!c.notesRepo) result = { verdict: "unknown", reason: "no_notes_repo" };
@@ -60,13 +62,14 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
         else {
           const notes = picked.map((r) => `## ${r.tag_name}\n${r.body ?? ""}`).join("\n\n");
           calls++;
-          result = { ...verifyVerdict(await askModel(fetchFn, notes), notes), releases: JSON.stringify(picked.map((r) => r.tag_name)), model: model() };
+          const answer = await askModel(fetchFn, notes);
+          result = { ...verifyVerdict(answer, notes), ...verifySecurity(answer, notes), releases: JSON.stringify(picked.map((r) => r.tag_name)), model: model() };
         }
       } catch {
         result = { verdict: "unknown", reason: "fetch_failed" };
       }
     }
-    const values = { ...key, verdict: "unknown", reason: null, excerpt: null, summary: null, releases: null, model: null, ...result, analysedAt: now };
+    const values = { ...key, verdict: "unknown", reason: null, excerpt: null, summary: null, security: null, securityExcerpt: null, releases: null, model: null, ...result, analysedAt: now };
     if (prior) db.update(releaseAnalysis).set(values).where(eq(releaseAnalysis.id, prior.id)).run();
     else db.insert(releaseAnalysis).values(values).run();
   }

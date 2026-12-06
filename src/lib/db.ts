@@ -1,9 +1,19 @@
 import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+/** A machine the runner acts on: `init01` through its socket, the others over SSH (AD-010). */
+export const host = sqliteTable("host", {
+  name: text("name").primaryKey(),
+  reachable: integer("reachable", { mode: "boolean" }).notNull(),
+  checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const LOCAL_HOST = "init01";
 
 export const container = sqliteTable("container", {
-  name: text("name").primaryKey(),
+  host: text("host").notNull().default(LOCAL_HOST),
+  name: text("name").notNull(),
   image: text("image").notNull(),
   repo: text("repo").notNull(),
   tag: text("tag").notNull(),
@@ -18,7 +28,7 @@ export const container = sqliteTable("container", {
   updatable: integer("updatable", { mode: "boolean" }).notNull(),
   notUpdatableReason: text("not_updatable_reason"),
   refreshedAt: integer("refreshed_at", { mode: "timestamp_ms" }).notNull(),
-});
+}, (t) => [primaryKey({ columns: [t.host, t.name] })]);
 
 export const updateEvent = sqliteTable(
   "update_event",
@@ -47,6 +57,9 @@ export const releaseAnalysis = sqliteTable(
     reason: text("reason"),
     excerpt: text("excerpt"),
     summary: text("summary"),
+    /** null = the model was not asked yet; false = asked, none found; true = found, with its literal sentence. */
+    security: integer("security", { mode: "boolean" }),
+    securityExcerpt: text("security_excerpt"),
     releases: text("releases"),
     model: text("model"),
     analysedAt: integer("analysed_at", { mode: "timestamp_ms" }).notNull(),
@@ -57,6 +70,12 @@ export const releaseAnalysis = sqliteTable(
 export const updateRequest = sqliteTable("update_request", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   container: text("container").notNull(),
+  host: text("host").notNull().default(LOCAL_HOST),
+  /** `update`, or `rollback` of the `updated` request in `rollbackOf` (AD-009). */
+  kind: text("kind").notNull().default("update"),
+  rollbackOf: integer("rollback_of"),
+  /** Written by the runner on `updated` rows: the previous images are still on the host. null = not checked yet. */
+  rollbackReady: integer("rollback_ready", { mode: "boolean" }),
   unit: text("unit"),
   requestedBy: text("requested_by").notNull(),
   targetVersion: text("target_version"),
@@ -83,21 +102,27 @@ export const dismissal = sqliteTable("dismissal", {
 /** Small key/value flags shared by web and runner (e.g. inventory_requested_at). */
 export const setting = sqliteTable("setting", { key: text("key").primaryKey(), value: text("value").notNull() });
 
-const DDL = `
+const CONTAINER_DDL = `
 CREATE TABLE IF NOT EXISTS container (
-  name TEXT PRIMARY KEY, image TEXT NOT NULL, repo TEXT NOT NULL, tag TEXT NOT NULL, tag_kind TEXT NOT NULL,
+  host TEXT NOT NULL DEFAULT 'init01', name TEXT NOT NULL, image TEXT NOT NULL, repo TEXT NOT NULL, tag TEXT NOT NULL, tag_kind TEXT NOT NULL,
   version TEXT, version_source TEXT, digest TEXT, notes_repo TEXT, project TEXT, compose_service TEXT,
-  project_dir TEXT, updatable INTEGER NOT NULL, not_updatable_reason TEXT, refreshed_at INTEGER NOT NULL);
+  project_dir TEXT, updatable INTEGER NOT NULL, not_updatable_reason TEXT, refreshed_at INTEGER NOT NULL,
+  PRIMARY KEY (host, name));
+`;
+
+const DDL = `
+CREATE TABLE IF NOT EXISTS host (name TEXT PRIMARY KEY, reachable INTEGER NOT NULL, checked_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS update_event (
   id INTEGER PRIMARY KEY AUTOINCREMENT, received_at INTEGER NOT NULL, status TEXT NOT NULL, image TEXT NOT NULL,
   digest TEXT NOT NULL, created INTEGER, container_name TEXT, candidate_version TEXT, superseded_by INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS update_event_image_digest ON update_event(image, digest);
 CREATE TABLE IF NOT EXISTS release_analysis (
   id INTEGER PRIMARY KEY AUTOINCREMENT, notes_repo TEXT, from_version TEXT, to_version TEXT NOT NULL,
-  verdict TEXT NOT NULL, reason TEXT, excerpt TEXT, summary TEXT, releases TEXT, model TEXT, analysed_at INTEGER NOT NULL);
+  verdict TEXT NOT NULL, reason TEXT, excerpt TEXT, summary TEXT, security INTEGER, security_excerpt TEXT, releases TEXT, model TEXT, analysed_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS release_analysis_range ON release_analysis(notes_repo, from_version, to_version);
 CREATE TABLE IF NOT EXISTS update_request (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, container TEXT NOT NULL, unit TEXT, requested_by TEXT NOT NULL,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, container TEXT NOT NULL, host TEXT NOT NULL DEFAULT 'init01', kind TEXT NOT NULL DEFAULT 'update',
+  rollback_of INTEGER, rollback_ready INTEGER, unit TEXT, requested_by TEXT NOT NULL,
   target_version TEXT, from_version TEXT, analysis_id INTEGER, status TEXT NOT NULL, outcome TEXT, detail TEXT,
   backup TEXT, previous TEXT, requested_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER);
 CREATE TABLE IF NOT EXISTS dismissal (
@@ -106,13 +131,41 @@ CREATE UNIQUE INDEX IF NOT EXISTS dismissal_unit_version ON dismissal(unit_key, 
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
+const tableExists = (sqlite: Database.Database, t: string) => !!sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+
 export type Db = BetterSQLite3Database & { $client: Database.Database };
+
+/** The bootstrap only creates missing tables, so a database from before this change gets its new columns here. */
+function migrate(sqlite: Database.Database) {
+  const columns = (t: string) => (sqlite.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+  const add = (t: string, c: string, def: string) => { if (!columns(t).includes(c)) sqlite.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
+  add("release_analysis", "security", "INTEGER");
+  add("release_analysis", "security_excerpt", "TEXT");
+  add("update_request", "host", "TEXT NOT NULL DEFAULT 'init01'");
+  add("update_request", "kind", "TEXT NOT NULL DEFAULT 'update'");
+  add("update_request", "rollback_of", "INTEGER");
+  add("update_request", "rollback_ready", "INTEGER");
+  // the key changes to (host, name), which SQLite cannot alter: the old rows move into the new table as init01's
+  if (!columns("container").includes("host")) {
+    const old = columns("container").join(", ");
+    sqlite.transaction(() => {
+      sqlite.exec("ALTER TABLE container RENAME TO container_old");
+      sqlite.exec(CONTAINER_DDL);
+      sqlite.exec(`INSERT INTO container (${old}, host) SELECT ${old}, 'init01' FROM container_old`);
+      sqlite.exec("DROP TABLE container_old");
+    })();
+  }
+  sqlite.prepare("INSERT OR IGNORE INTO host (name, reachable, checked_at) VALUES ('init01', 1, ?)").run(Date.now());
+}
 
 export function openDb(path = process.env.DB_PATH ?? "/data/diun-dashboard.db"): Db {
   const sqlite = new Database(path);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("busy_timeout = 5000");
+  const hadContainer = tableExists(sqlite, "container");
   sqlite.exec(DDL);
+  if (!hadContainer) sqlite.exec(CONTAINER_DDL);
+  migrate(sqlite);
   return drizzle(sqlite) as Db;
 }
 
