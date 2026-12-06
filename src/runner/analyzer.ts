@@ -69,6 +69,8 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
         result = { verdict: "unknown", reason: "fetch_failed" };
       }
     }
+    // a failed re-read of an analysis that exists keeps it: it was only asked again for the security mark
+    if (reread && result.reason === "fetch_failed") continue;
     const values = { ...key, verdict: "unknown", reason: null, excerpt: null, summary: null, security: null, securityExcerpt: null, releases: null, model: null, ...result, analysedAt: now };
     if (prior) db.update(releaseAnalysis).set(values).where(eq(releaseAnalysis.id, prior.id)).run();
     else db.insert(releaseAnalysis).values(values).run();

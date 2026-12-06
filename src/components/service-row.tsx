@@ -173,10 +173,10 @@ export function ServiceRow({ row }: { row: RowView }) {
         )}
         {row.offline && <span className="text-[11px] text-muted">Indisponível: host offline</span>}
         <div className="flex gap-1 md:justify-center">
-          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={blocked || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
+          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
             {checking ? "Verificando…" : "Já atualizei"}
           </Button>
-          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={blocked} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
+          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
             Ignorar versão
           </Button>
         </div>

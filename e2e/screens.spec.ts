@@ -34,7 +34,7 @@ async function shotRows(page: Page): Promise<Buffer> {
   const first = (await items.first().boundingBox())!;
   const last = (await items.last().boundingBox())!;
   const section = (await page.locator("section", { hasText: "ordenado por dias de atraso" }).boundingBox())!;
-  return page.screenshot({ clip: { x: section.x, y: first.y, width: section.width, height: last.y + last.height - first.y } });
+  return page.screenshot({ fullPage: true, clip: { x: section.x, y: first.y, width: section.width, height: last.y + last.height - first.y } });
 }
 async function stack(page: Page, name: string, shots: Buffer[]) {
   const html = `<body style="margin:0;background:#f7f7f8;width:1200px;padding:40px 0;display:flex;flex-direction:column;gap:32px;align-items:center">${shots.map((b) => `<img src="data:image/png;base64,${b.toString("base64")}" style="border:1px solid #e4e5e9;border-radius:14px;display:block"/>`).join("")}</body>`;

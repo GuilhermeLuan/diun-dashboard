@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { container, host, updateEvent, updateRequest } from "@/lib/db";
 import { runRequest } from "@/runner/dispatch";
 import { DEFAULT_SETTINGS, type Settings } from "@/runner/executor";
+import { makeHost, type Runner } from "@/runner/docker";
 import { createRegistry, probeHosts, setReachable } from "@/runner/hosts";
 import { runInventories, runInventory, type InventoryReader, type RawContainer } from "@/runner/inventory";
 import { quote, remoteCommand, sshArgs, sshRunner } from "@/runner/ssh";
@@ -123,7 +124,14 @@ describe("an update on a remote host", () => {
     await runRequest(db, lookup(m), req, (n) => registry.settings(n, settings));
     expect(m.log.find((l) => l.startsWith("backup"))).toMatch(/^backup volume:model-cache -> \/home\/guilherme\/backups\/immich_machine_learning-\d{8}-\d{6}\.tar\.gz limit 2048$/);
     expect(m.log).toContain("ls /home/guilherme/backups");
-    expect(m.log).toContain("rm /home/guilherme/backups/immich_machine_learning-20261101-000000.tar.gz");
+    // only the oldest goes: the two newest stay
+    expect(m.log.filter((l) => l.startsWith("rm "))).toEqual(["rm /home/guilherme/backups/immich_machine_learning-20261101-000000.tar.gz"]);
+    // measured on that host with the throwaway container, then archived there
+    const calls: string[][] = [];
+    const runner: Runner = { exec: async (cmd, args) => { calls.push([cmd, ...args]); return cmd === "docker" && args.includes("du") ? "12\t/in" : ""; }, exists: async () => false, read: async () => "", write: async () => {}, copy: async () => {}, list: async () => [], remove: async () => {} };
+    await makeHost(runner).backup(["volume:model-cache"], "/home/guilherme/backups/x.tar.gz", 2048);
+    expect(calls.map((c) => c.includes("du") ? "measure" : "archive")).toEqual(["measure", "archive"]);
+    expect(calls[1].join(" ")).toContain("-v /home/guilherme/backups:/out");
     expect(row(db, req.id).backup).toMatch(/^\/home\/guilherme\/backups\/immich_machine_learning-/);
   });
 

@@ -89,7 +89,11 @@ export function makeHost(r: Runner): Host {
       await sh("docker", ["compose", ...files.flatMap((f) => ["-f", f]), ...args], { cwd: dir });
     },
     async imageId(ref) {
-      return (await sh("docker", ["image", "inspect", "--format", "{{.Id}}", ref]).catch(() => "")) || null;
+      // only "no such image" is null: a host that does not answer must not read as an image that is gone
+      return (await sh("docker", ["image", "inspect", "--format", "{{.Id}}", ref]).catch((e: Error) => {
+        if (/no such image|no such object/i.test(e.message)) return "";
+        throw e;
+      })) || null;
     },
     async state(unit: Unit, name: string): Promise<ContainerState | null> {
       const out = await sh("docker", ["inspect", name]).catch(() => "");

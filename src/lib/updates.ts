@@ -71,6 +71,9 @@ export function requestRollback(db: Db, id: number, requestedBy: string, now = n
       return { status: 409 as const, body: { error: "already_queued", message: "Já existe uma atualização em andamento para este serviço.", request: toPublic(busy) } };
     }
     if (verdict === "image_gone") return { status: 422 as const, body: { error: "image_gone", message: "A imagem anterior não está mais no host." } };
+    if (tx.select().from(hostTable).where(eq(hostTable.name, undone.host)).get()?.reachable === false) {
+      return { status: 422 as const, body: { error: "host_unreachable", message: "O host não está respondendo." } };
+    }
     const installed = all.find((c) => c.name === undone.container && c.host === undone.host);
     const [row] = tx.insert(updateRequest).values({
       container: undone.container, host: undone.host, kind: "rollback", rollbackOf: undone.id, requestedBy, requestedAt: now, status: "queued",

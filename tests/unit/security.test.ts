@@ -33,6 +33,10 @@ describe("security mark", () => {
     const changed = immich();
     await analyzePending(changed, fakeFetch({ verdict: "safe", summary: "s", security_excerpt: SECURITY.replace("skipped", "ignored") }).fn, now);
     expect(stored(changed)).toMatchObject({ security: false, securityExcerpt: null });
+    // a fragment that is in any notes is not a sentence
+    const fragment = immich();
+    await analyzePending(fragment, fakeFetch({ verdict: "safe", summary: "s", security_excerpt: "." }, `${SECURITY}\n${BREAKING}`).fn, now);
+    expect(stored(fragment)).toMatchObject({ security: false, securityExcerpt: null });
     const empty = immich();
     await analyzePending(empty, fakeFetch({ verdict: "safe", summary: "s", security_excerpt: "" }).fn, now);
     expect(stored(empty)).toMatchObject({ security: false, securityExcerpt: null });
@@ -93,6 +97,13 @@ describe("security mark", () => {
     await analyzePending(notPending, h.fn, now);
     expect(h.calls).toEqual([]);
     expect(stored(notPending)).toMatchObject({ security: null, summary: "antiga" });
+  });
+
+  test("[rh] C4: a failed re-read keeps the stored analysis", async () => {
+    const db = immich();
+    db.insert(releaseAnalysis).values({ notesRepo: "immich-app/immich", fromVersion: "v1.118.2", toVersion: "v1.119.0", verdict: "breaking", excerpt: "x", summary: "antiga", releases: JSON.stringify(["v1.119.0"]), analysedAt: now }).run();
+    await analyzePending(db, async () => new Response("{}", { status: 502 }), now, { retryFailed: true });
+    expect(stored(db)).toMatchObject({ verdict: "breaking", summary: "antiga", releases: JSON.stringify(["v1.119.0"]), security: null, reason: null });
   });
 
   test("[rh] C5: stores the verdict and the security mark independently", async () => {

@@ -257,6 +257,7 @@ The runner on init01 reaches hosts declared in `config/hosts.json` over SSH and 
 | What a reachable host that lacks a declared container means | the row is deleted, like init01 today | the inventory replaces a reachable host's rows | n |
 | Interrupted rollback outcome | `failed` with detail `interrupted`, because `rolled_back` already means automatic | design default | n |
 | `hosts.json` is committed | no secret in it, only the key's path | `config/upstreams.json` is committed | n |
+| Shortest security sentence that counts | 20 characters; a shorter citation is not a sentence and stores `security` false | a lone "." is a substring of any notes (Verifier finding) | n |
 | Variants list | `["cuda"]` now; adding one is an edit to the file | the only variant in use | n |
 | Pending analyses are read again once after deploy | one GitHub read and one model call per pending row | the user confirmed the defaults of the discovery | y |
 

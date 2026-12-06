@@ -11,11 +11,12 @@ type UnitOf = (host: string, container: string) => string[];
  */
 export function rollbackVerdict(requests: RollbackRequest[], unitOf: UnitOf, r: RollbackRequest): Verdict {
   if (!(r.status === "done" && r.outcome === "updated" && (r.kind ?? "update") === "update")) return "not_rollbackable";
-  const updated = requests.filter((x) => x.status === "done" && x.outcome === "updated" && (x.kind ?? "update") === "update" && hostOf(x) === hostOf(r) && x.container === r.container);
+  // a unit's request carries the name of whichever member was its primary, so "the latest" is the latest of the unit
+  const names = unitOf(hostOf(r), r.container);
+  const updated = requests.filter((x) => x.status === "done" && x.outcome === "updated" && (x.kind ?? "update") === "update" && hostOf(x) === hostOf(r) && (x.container === r.container || names.includes(x.container)));
   const latest = updated.reduce((a, b) => (b.id > a.id ? b : a));
   const undone = requests.some((x) => x.kind === "rollback" && x.rollbackOf === r.id && x.outcome === "reverted");
   if (latest.id !== r.id || undone) return "not_rollbackable";
-  const names = unitOf(hostOf(r), r.container);
   if (requests.some((x) => (x.status === "queued" || x.status === "running") && hostOf(x) === hostOf(r) && names.includes(x.container))) return "busy";
   return r.rollbackReady === true ? "ok" : "image_gone";
 }

@@ -59,6 +59,7 @@ Proof: run e2e | ✓ [rh] C14:
 
 **C15** - `/historico` shows an enabled "Rollback" only on a unit's latest `updated` request that is ready, not undone and not busy (AC 15)
 Proof: run e2e | ✓ [rh] C15:
+Proof: run unit | ✓ [rh] C15:
 
 **C16** - A request whose `rollback_ready` is false or null shows "Rollback" disabled with "Imagem antiga removida do host" (AC 16)
 Proof: run e2e | ✓ [rh] C16:

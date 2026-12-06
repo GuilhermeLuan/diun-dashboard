@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
-import { releaseAnalysis } from "../src/lib/db";
+import { dismissal, releaseAnalysis } from "../src/lib/db";
 import { fixtureDb, resetFixture } from "./fixture";
 import { noHorizontalScroll, row, rowTitled } from "./helpers";
 
@@ -59,10 +59,15 @@ test("[rh] C8: clicking the row or the chevron opens the panel with its parts, a
 });
 
 test("[rh] C9: the buttons of the row act without opening or closing the panel", async ({ page }) => {
-  page.on("dialog", (d) => d.dismiss());
+  page.on("dialog", (d) => d.accept());
   await expect(panel(page)).toHaveCount(0);
+  // "Ignorar versão" confirmed: the row leaves the list and a dismissal is stored, with no panel opened
   await row(page, "qbittorrent").getByRole("button", { name: "Ignorar versão" }).click();
+  await expect(row(page, "qbittorrent")).toHaveCount(0);
+  expect(fixtureDb().select().from(dismissal).all()).toHaveLength(1);
+  // "Já atualizei" asks the runner to read the containers again: the page shows it is checking
   await row(page, "radarr").getByRole("button", { name: "Já atualizei" }).click();
+  await expect(row(page, "radarr").getByRole("button", { name: "Verificando…" })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   const posted = page.waitForResponse((r) => r.url().endsWith("/api/updates") && r.request().method() === "POST");
   await row(page, "sonarr").getByRole("button", { name: "Atualizar", exact: true }).click();
@@ -71,7 +76,7 @@ test("[rh] C9: the buttons of the row act without opening or closing the panel",
   // open, then use a button: it stays open
   await row(page, "traefik").getByTestId("row-chevron").click();
   await expect(panel(page)).toHaveCount(1);
-  await row(page, "traefik").getByRole("button", { name: "Ignorar versão" }).click();
+  await row(page, "traefik").getByRole("button", { name: "Já atualizei" }).click();
   await expect(panel(page)).toHaveCount(1);
 });
 

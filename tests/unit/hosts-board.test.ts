@@ -33,7 +33,11 @@ describe("rollback in the board", () => {
     expect(candidateFor(fixed, [ev("ghcr.io/bookorbit/bookorbit:v3.12.0", "sha256:n", "new")], now)).toMatchObject({ from: "v3.11.0", to: "v3.12.0" });
     const floating = ctr({ name: "streamystats", repo: "ghcr.io/fredrikburmester/streamystats", digest: "sha256:old" });
     expect(candidateFor(floating, [ev("ghcr.io/fredrikburmester/streamystats:latest", "sha256:new")], now)).toMatchObject({ to: "latest" });
-    expect(buildBoard([fixed], [ev("ghcr.io/bookorbit/bookorbit:v3.12.0", "sha256:n", "new")], [], [req({ container: "bookorbit", kind: "rollback", outcome: "reverted" })], now).pending[0].lastRequest).toMatchObject({ outcome: "reverted" });
+    // the offered version carries the verdict and the marks of its analysis
+    const analysis: AnalysisRow = { id: ++id, notesRepo: null, fromVersion: "v3.11.0", toVersion: "v3.12.0", verdict: "breaking", reason: null, excerpt: "e", summary: "s", releases: null, security: true, securityExcerpt: "Fixes CVE-1 in the notes." };
+    const row = buildBoard([{ ...fixed, notesRepo: "bookorbit/bookorbit" }], [ev("ghcr.io/bookorbit/bookorbit:v3.12.0", "sha256:n", "new")], [{ ...analysis, notesRepo: "bookorbit/bookorbit" }], [req({ container: "bookorbit", kind: "rollback", outcome: "reverted" })], now).pending[0];
+    expect(row.lastRequest).toMatchObject({ outcome: "reverted" });
+    expect(row.analysis).toMatchObject({ verdict: "breaking", security: true, securityExcerpt: "Fixes CVE-1 in the notes." });
   });
 });
 
@@ -96,6 +100,19 @@ describe("requests naming a host", () => {
   });
 });
 
+describe("rollback offer per unit", () => {
+  test("[rh] C15: the latest updated request is the unit's, whichever member it was queued under", () => {
+    const db = tempDb();
+    for (const name of ["srv", "ml"]) addContainer(db, { name, repo: `ghcr.io/x/${name}`, project: "immich", notesRepo: "immich-app/immich", tagKind: "fixed", tag: "v1", version: "v1" });
+    const upd = (container: string) => db.insert(updateRequest).values({ container, requestedBy: "g@x", status: "done", outcome: "updated", requestedAt: now, rollbackReady: true }).returning().get();
+    const first = upd("srv");
+    const second = upd("ml");
+    // the older update of the unit is refused although it was queued under another member
+    expect(requestRollback(db, first.id, "g@x", now)).toMatchObject({ status: 422, body: { error: "not_rollbackable" } });
+    expect(requestRollback(db, second.id, "g@x", now).status).toBe(202);
+  });
+});
+
 describe("POST /api/updates/{id}/rollback", () => {
   const setup = (o: { ready?: boolean | null } = {}) => {
     const db = tempDb();
@@ -127,6 +144,12 @@ describe("POST /api/updates/{id}/rollback", () => {
     const failed = setup();
     failed.db.update(updateRequest).set({ outcome: "rolled_back" }).run();
     expect(requestRollback(failed.db, failed.u.id, "g@x", now)).toMatchObject({ status: 422, body: { error: "not_rollbackable" } });
+
+    // a host that does not answer takes no rollback either
+    const down = setup();
+    down.db.update(host).set({ reachable: false }).run();
+    expect(requestRollback(down.db, down.u.id, "g@x", now)).toEqual({ status: 422, body: { error: "host_unreachable", message: "O host não está respondendo." } });
+    expect(down.db.select().from(updateRequest).all()).toHaveLength(1);
 
     // image not ready: false and not checked yet
     for (const ready of [false, null]) {

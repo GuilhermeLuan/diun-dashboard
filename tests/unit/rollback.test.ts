@@ -6,6 +6,7 @@ import { runRequest } from "@/runner/dispatch";
 import { markRollbackReady, processRollback } from "@/runner/rollback";
 import type { ContainerInfo } from "@/runner/unit";
 import { addContainer, tempDb } from "../helpers/db";
+import { makeHost, type Runner } from "@/runner/docker";
 import { memHost, untouched } from "../helpers/memhost";
 import { updateEvent } from "@/lib/db";
 
@@ -127,6 +128,18 @@ describe("rollback of an update", () => {
     m.images.add("sha256:old");
     await markRollbackReady(db, down);
     expect(ready(latest.id)).toBe(false);
+  });
+
+  test("[rh] C28: only no such image reads as gone; a host that fails is not an image that is gone", async () => {
+    const runner = (fail: string): Runner => ({ exec: async () => { throw new Error(fail); }, exists: async () => false, read: async () => "", write: async () => {}, copy: async () => {}, list: async () => [], remove: async () => {} });
+    expect(await makeHost(runner("docker image inspect: Error response from daemon: No such image: sha256:x")).imageId("sha256:x")).toBeNull();
+    await expect(makeHost(runner("ssh: connect to host 100.83.47.57 port 22: Connection timed out")).imageId("sha256:x")).rejects.toThrow("Connection timed out");
+    // and markRollbackReady keeps what it had when that happens
+    const db = tempDb();
+    addContainer(db, { name: "bookorbit", repo: "ghcr.io/bookorbit/bookorbit", project: "app" });
+    const r = db.insert(updateRequest).values({ container: "bookorbit", requestedBy: "g@x", status: "done", outcome: "updated", requestedAt: now, rollbackReady: true, previous: JSON.stringify({ images: { bookorbit: "sha256:old" }, tag: null }) }).returning().get();
+    await markRollbackReady(db, makeHost(runner("ssh: Connection timed out")));
+    expect(db.select().from(updateRequest).where(eq(updateRequest.id, r.id)).get()!.rollbackReady).toBe(true);
   });
 
   test("[rh] C29: an automatic rollback of a failed update keeps outcome rolled_back", async () => {
