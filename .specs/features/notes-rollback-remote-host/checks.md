@@ -74,6 +74,7 @@ Proof: run e2e | ✓ [rh] C19:
 
 **C20** - `POST /api/updates/{id}/rollback` answers 202, 404, 422 `not_rollbackable`, 422 `image_gone`, 409 and 401 by the plan's rules (AC 20)
 Proof: run unit | ✓ [rh] C20:
+Proof: run e2e | ✓ [rh] C20:
 
 **C21** - While a rollback is queued or running the unit is listed with "Revertendo" and disabled actions even without a candidate (AC 21)
 Proof: run unit | ✓ [rh] C21:

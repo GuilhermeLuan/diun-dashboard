@@ -13,7 +13,8 @@ test("C13 non-updatable containers are listed under só aviso without a button",
   const notice = page.locator("section", { hasText: "Só aviso" });
   await expect(notice.getByText("banco de dados ou build local — sem botão")).toBeVisible();
   await expect(row(page, "planilha-db")).toBeVisible();
-  await expect(row(page, "planilha-db").getByRole("button")).toHaveCount(0);
+  // no update action: the chevron opens its notes, and the two links ignore or re-read
+  await expect(row(page, "planilha-db").getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(0);
   const pending = page.locator("section", { hasText: "ordenado por dias de atraso" });
   await expect(pending.locator("[data-testid=service-row]")).toHaveCount(8);
   await expect(pending.locator("[data-testid=service-row]").first()).toHaveAttribute("data-container", "gluetun");
@@ -40,7 +41,7 @@ test("C16 phone width stacks rows without horizontal scroll", async ({ page }) =
   expect(c!.y).toBeGreaterThan(a!.y);
   const sonarr = row(page, "sonarr");
   const title = await sonarr.getByText("Sonarr", { exact: true }).boundingBox();
-  const button = await sonarr.getByRole("button").boundingBox();
+  const button = await sonarr.getByRole("button", { name: "Atualizar", exact: true }).boundingBox();
   expect(button!.y).toBeGreaterThan(title!.y + title!.height);
   await rowTitled(page, "Immich").getByRole("button", { name: "Revisar e atualizar" }).click();
   const dialog = await page.getByRole("dialog").boundingBox();

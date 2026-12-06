@@ -50,3 +50,9 @@ test("C7 update routes answer 401 without a session", async ({ request }) => {
   expect(get.status()).toBe(401);
   expect(await get.json()).toEqual({ error: "unauthorized", message: "Faça login para continuar." });
 });
+
+test("[rh] C20: the rollback route answers 401 without a session", async ({ request }) => {
+  const res = await request.post("/api/updates/1/rollback");
+  expect(res.status(), await res.text()).toBe(401);
+  expect(await res.json()).toEqual({ error: "unauthorized", message: "Faça login para continuar." });
+});

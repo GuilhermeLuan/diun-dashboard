@@ -9,7 +9,7 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     { name: "signed-out", testMatch: /(auth|summary)\.spec\.ts/, dependencies: ["setup"] },
-    { name: "signed-in", testMatch: /(dashboard|history)\.spec\.ts/, dependencies: ["setup"], use: { storageState: "test-results/.auth.json" } },
+    { name: "signed-in", testMatch: /(dashboard|history|notes|rollback|remote)\.spec\.ts/, dependencies: ["setup"], use: { storageState: "test-results/.auth.json" } },
   ],
   webServer: {
     command: `rm -f "${E2E_ENV.DB_PATH}"* && npx next build && npx tsx src/server/boot.ts && npx next start -p 3100`,
