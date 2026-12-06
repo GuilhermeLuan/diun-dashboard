@@ -229,6 +229,6 @@ Proof: browser - reach the state, save captures/remote-host.running.png
 
 - **Settled mid-build:** the breaking box of the panel reads "Trecho de <versão> · release notes" - user: "Trecho de <versão> · release notes (Recomendado)" (AD-012); the existing e2e C13 and C16 were already failing at the start (ghost buttons added by an earlier commit) and now name the "Atualizar" button
 - **Dispatched:** none
-- **Boundary:** none
+- **Boundary:** C1-C57 built; pictures saved from `e2e/screens.spec.ts` (`SCREENS=1 npx playwright test e2e/screens.spec.ts`) at the commit before this line
 - **Abandoned:** none
-- **Walked:** none
+- **Walked:** drove the built app through Playwright against the e2e fixture database, at 1200 px (the captures) and 390 px: sign in, Pendentes with each panel opened by the row, the chevron, Enter and Space; Histórico with Rollback enabled, disabled and dashed, the dialog cancelled and confirmed (409 and 422 shown, then 202 and the redirect to Pendentes with the unit as Revertendo); a pc-console row online and offline; the existing nav between Pendentes and Histórico and the login redirect still work (e2e C4, C5, C41)
