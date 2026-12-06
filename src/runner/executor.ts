@@ -33,7 +33,10 @@ export const DEFAULT_SETTINGS: Settings = {
   pollMs: 5_000,
 };
 
-type Req = typeof updateRequest.$inferSelect;
+export type Req = typeof updateRequest.$inferSelect;
+/** Which machine a request runs on: one `Host` for the tests, a lookup by name for the runner. */
+export type HostLookup = Host | ((name: string) => Host);
+export const hostFrom = (h: HostLookup, name: string): Host => (typeof h === "function" ? h(name) : h);
 
 /** Oldest queued request, moved to running; null when none or when one already runs. */
 export function claimNext(db: Db, now = new Date()): Req | null {
@@ -47,11 +50,11 @@ export function claimNext(db: Db, now = new Date()): Req | null {
 }
 
 
-function finish(db: Db, id: number, fields: Partial<Req>) {
+export function finish(db: Db, id: number, fields: Partial<Req>) {
   db.update(updateRequest).set({ status: "done", finishedAt: new Date(), ...fields, detail: fields.detail?.slice(0, 300) ?? null }).where(eq(updateRequest.id, id)).run();
 }
 
-async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
+export async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
   const deadline = host.now() + s.healthTimeoutMs;
   let stableSince: number | null = null;
   while (host.now() <= deadline) {
@@ -70,18 +73,18 @@ async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
 }
 
 /** What a rollback needs, saved in `previous` before anything is touched so a restarted runner can undo a half-done update. */
-type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; dependents?: string[]; edited: string[] };
+export type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; dependents?: string[]; edited: string[] };
 
-async function filesPresent(host: Host, files: string[]): Promise<string[]> {
+export async function filesPresent(host: Host, files: string[]): Promise<string[]> {
   const out: string[] = [];
   for (const f of files) if (await host.exists(f)) out.push(f);
   return out;
 }
 
-const BAK = ".diun-dashboard.bak";
+export const BAK = ".diun-dashboard.bak";
 
 /** Puts the unit back on its previous images and compose file and recreates it. */
-async function rollback(host: Host, r: Recovery) {
+export async function rollback(host: Host, r: Recovery) {
   for (const f of r.edited) if (await host.exists(`${f}${BAK}`)) await host.copyFile(`${f}${BAK}`, f);
   for (const [name, id] of Object.entries(r.images)) await host.tag(id, r.refs[name]);
   await host.compose(r.dir, r.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...r.services]);
@@ -89,17 +92,17 @@ async function rollback(host: Host, r: Recovery) {
 }
 
 /** A container on `network_mode: service:<x>` keeps the namespace of the old <x>: it must be recreated, a restart fails. */
-async function recreateDependents(host: Host, dir: string, files: string[], dependents: string[]) {
+export async function recreateDependents(host: Host, dir: string, files: string[], dependents: string[]) {
   if (dependents.length) await host.compose(dir, files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...dependents]);
 }
 
-const unitOf = (r: Recovery, members: string[]): Unit => ({ dir: r.dir, files: r.files, services: r.services, members: members.map((name) => ({ name })) }) as unknown as Unit;
+export const unitOf = (r: Recovery, members: string[]): Unit => ({ dir: r.dir, files: r.files, services: r.services, members: members.map((name) => ({ name })) }) as unknown as Unit;
 
 /**
  * A request still `running` when the runner starts was cut off (redeploy, crash, power loss): its unit may be stopped
  * or half-updated, so it is rolled back from the saved state. With no saved state nothing had been touched yet.
  */
-export async function recoverInterrupted(db: Db, host: Host, s: Settings = DEFAULT_SETTINGS): Promise<number> {
+export async function recoverInterrupted(db: Db, hosts: HostLookup, s: Settings = DEFAULT_SETTINGS): Promise<number> {
   const stuck = db.select().from(updateRequest).where(eq(updateRequest.status, "running")).all();
   for (const req of stuck) {
     const r = req.previous ? (JSON.parse(req.previous) as Partial<Recovery>) : null;
@@ -108,8 +111,14 @@ export async function recoverInterrupted(db: Db, host: Host, s: Settings = DEFAU
       continue;
     }
     const rec = r as Recovery;
+    const host = hostFrom(hosts, req.host);
     try {
       await rollback(host, rec);
+      // an interrupted manual rollback returns the unit to the state before it; `rolled_back` is reserved for the automatic one
+      if (req.kind === "rollback") {
+        finish(db, req.id, { outcome: "failed", detail: "interrupted" });
+        continue;
+      }
       const back = await healthy(host, unitOf(rec, Object.keys(rec.images)), s);
       finish(db, req.id, back
         ? { outcome: "rolled_back", detail: "A atualização foi interrompida (runner reiniciado); a versão anterior foi restaurada." }
@@ -133,8 +142,10 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
   const save = () => db.update(updateRequest).set({ previous: JSON.stringify(recovery) }).where(eq(updateRequest.id, req.id)).run();
   let stopped = false;
   try {
-    const notes = new Map(db.select().from(container).all().map((c) => [c.name, c]));
-    const infos = (await host.listContainers()).map((c) => ({ ...c, notesRepo: notes.get(c.name)?.notesRepo ?? null }));
+    const notes = new Map(db.select().from(container).where(eq(container.host, req.host)).all().map((c) => [c.name, c]));
+    const listed = await host.listContainers().catch(() => null);
+    if (!listed) return await done({ outcome: "failed", detail: `${req.host} não respondeu` });
+    const infos = listed.map((c) => ({ ...c, notesRepo: notes.get(c.name)?.notesRepo ?? null }));
     const unit = resolveUnit(infos, req.container);
     if (!unit) return await done({ outcome: "failed", detail: "Container não encontrado ou sem compose." });
     db.update(updateRequest).set({ unit: JSON.stringify(unit.services) }).where(eq(updateRequest.id, req.id)).run();
@@ -178,7 +189,9 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const archive = join(s.backupDir, archiveName(req.container, stamp));
     stopped = true;
     await host.compose(unit.dir, unit.files, ["stop", ...services]);
-    const sources = backupSources(unit);
+    // a service can opt out of the backup (AD-011), e.g. a model cache that is downloaded again
+    const noBackup = unit.members.some((m) => m.labels["diun-dashboard.backup"] === "false");
+    const sources = noBackup ? [] : backupSources(unit);
     try {
       if (sources.length) await host.backup(sources, archive, s.backupLimitMb);
     } catch (e) {
@@ -193,7 +206,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", ...services]);
     await recreateDependents(host, unit.dir, unit.files, unit.dependents);
     const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
-    if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous });
+    if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous, ...(noBackup ? { detail: "sem backup" } : {}) });
 
     await restoreFiles();
     await rollback(host, recovery);

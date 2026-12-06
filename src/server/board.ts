@@ -1,11 +1,12 @@
 import { desc, eq, max } from "drizzle-orm";
-import { container, dismissal, releaseAnalysis, setting, updateEvent, updateRequest, type Db } from "@/lib/db";
+import { container, dismissal, host, releaseAnalysis, setting, updateEvent, updateRequest, type Db } from "@/lib/db";
+import { LOCAL_HOST } from "@/lib/hosts";
 import { buildBoard, headerLine, summarize, type UnitRow } from "@/lib/candidates";
 
 export function loadBoard(db: Db, now = new Date()) {
   const containers = db.select().from(container).all();
   const requests = db.select().from(updateRequest).all();
-  const built = buildBoard(containers, db.select().from(updateEvent).all(), db.select().from(releaseAnalysis).all(), requests, now);
+  const built = buildBoard(containers, db.select().from(updateEvent).all(), db.select().from(releaseAnalysis).all(), requests, now, db.select().from(host).all());
   const skipped = new Set(db.select().from(dismissal).all().map((d) => `${d.unitKey}\0${d.toVersion}`));
   const keep = (r: UnitRow) => !skipped.has(`${r.key}\0${r.candidate.toVersion}`);
   const board = { pending: built.pending.filter(keep), noticeOnly: built.noticeOnly.filter(keep) };
@@ -18,9 +19,9 @@ export function loadHistory(db: Db, limit = 100) {
 }
 
 /** Skips the version a container's row currently offers. Returns false when there is no such row. */
-export function dismissVersion(db: Db, containerName: unknown, by: string, now = new Date()): boolean {
+export function dismissVersion(db: Db, containerName: unknown, by: string, now = new Date(), host = LOCAL_HOST): boolean {
   const { board } = loadBoard(db, now);
-  const row = typeof containerName === "string" ? [...board.pending, ...board.noticeOnly].find((r) => r.containers.includes(containerName)) : undefined;
+  const row = typeof containerName === "string" ? [...board.pending, ...board.noticeOnly].find((r) => r.host === host && r.containers.includes(containerName)) : undefined;
   if (!row) return false;
   db.insert(dismissal).values({ unitKey: row.key, toVersion: row.candidate.toVersion, dismissedBy: by, dismissedAt: now }).onConflictDoNothing().run();
   return true;

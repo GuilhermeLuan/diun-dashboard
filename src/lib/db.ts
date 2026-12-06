@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { LOCAL_HOST } from "./hosts";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -9,7 +10,7 @@ export const host = sqliteTable("host", {
   checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-export const LOCAL_HOST = "init01";
+export { LOCAL_HOST };
 
 export const container = sqliteTable("container", {
   host: text("host").notNull().default(LOCAL_HOST),

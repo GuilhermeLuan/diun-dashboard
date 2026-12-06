@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { UNKNOWN_REASON_TEXT } from "@/lib/analysis";
 import { PageTitle } from "@/components/page-title";
 import { ServiceRow, type RowView } from "@/components/service-row";
-import { isBusy, needsAttention, safeBatch, type UnitRow } from "@/lib/candidates";
+import { isBusy, needsAttention, safeTargets, type UnitRow } from "@/lib/candidates";
 import { UpdateSafe } from "@/components/update-safe";
 import { loadBoard } from "@/server/board";
 
@@ -71,7 +71,7 @@ export default function DashboardPage() {
         ))}
       </div>
       {board.pending.length ? (
-        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeBatch(board)} />}>
+        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeTargets(board)} />}>
           {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true)} />)}
         </Card>
       ) : (

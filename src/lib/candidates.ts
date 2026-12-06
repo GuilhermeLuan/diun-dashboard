@@ -1,19 +1,26 @@
 import { compareVersions, parseVersion, splitImage, variantOf } from "./versions";
+import { LOCAL_HOST, type HostState } from "./hosts";
 import { spDay } from "./time";
 
 export type ContainerRow = {
+  host?: string;
   name: string; image: string; repo: string; tag: string; tagKind: string; version: string | null; versionSource?: string | null;
   digest: string | null; notesRepo: string | null; project: string | null; composeService: string | null;
   updatable: boolean; notUpdatableReason: string | null; refreshedAt: Date;
 };
 export type EventRow = { id: number; receivedAt: Date; status: string; image: string; digest: string; supersededBy: number | null };
-export type AnalysisRow = { id: number; notesRepo: string | null; fromVersion: string | null; toVersion: string; verdict: string; reason: string | null; excerpt: string | null; summary: string | null; releases: string | null };
-export type RequestRow = { id: number; container: string; status: string; outcome: string | null; detail: string | null; backup: string | null; requestedAt: Date; finishedAt: Date | null };
+export type AnalysisRow = { id: number; notesRepo: string | null; fromVersion: string | null; toVersion: string; verdict: string; reason: string | null; excerpt: string | null; summary: string | null; releases: string | null; security?: boolean | null; securityExcerpt?: string | null };
+export type RequestRow = { id: number; container: string; host?: string; kind?: string; targetVersion?: string | null; fromVersion?: string | null; status: string; outcome: string | null; detail: string | null; backup: string | null; requestedAt: Date; finishedAt: Date | null };
 
 export type Candidate = { from: string; to: string; toVersion: string; daysBehind: number; since: Date };
 
 export type UnitRow = {
   key: string;
+  host: string;
+  /** When the unit's host last failed to answer; null while it answers. */
+  offline: Date | null;
+  /** A rollback is queued or running: installed version and the one going back to. */
+  rollingBack: { from: string; to: string } | null;
   title: string;
   containers: string[];
   subtitle: string;
@@ -57,8 +64,12 @@ export function candidateFor(c: ContainerRow, events: EventRow[], now: Date): Ca
   };
 }
 
+export const hostOf = (x: { host?: string }) => x.host ?? LOCAL_HOST;
+
+/** init01's keys stay as they were, so dismissals made before hosts existed keep hiding their rows. */
 export function unitKey(c: ContainerRow): string {
-  return c.notesRepo && c.project ? `${c.project}/${c.notesRepo}` : c.name;
+  const base = c.notesRepo && c.project ? `${c.project}/${c.notesRepo}` : c.name;
+  return hostOf(c) === LOCAL_HOST ? base : `${hostOf(c)}:${base}`;
 }
 
 export function titleFor(c: ContainerRow): string {
@@ -69,7 +80,8 @@ export function titleFor(c: ContainerRow): string {
 
 export type Board = { pending: UnitRow[]; noticeOnly: UnitRow[] };
 
-export function buildBoard(containers: ContainerRow[], events: EventRow[], analyses: AnalysisRow[], requests: RequestRow[], now: Date): Board {
+export function buildBoard(containers: ContainerRow[], events: EventRow[], analyses: AnalysisRow[], requests: RequestRow[], now: Date, hosts: HostState[] = []): Board {
+  const offlineSince = (h: string) => hosts.find((x) => x.name === h && !x.reachable)?.checkedAt ?? null;
   const groups = new Map<string, ContainerRow[]>();
   for (const c of containers) groups.set(unitKey(c), [...(groups.get(unitKey(c)) ?? []), c]);
   const rows: UnitRow[] = [];
@@ -83,9 +95,12 @@ export function buildBoard(containers: ContainerRow[], events: EventRow[], analy
     // AD-006: a floating row names the newest release its analysis read, in the installed version's style
     const newest = primary.tagKind === "floating" && analysis?.releases ? (JSON.parse(analysis.releases) as string[])[0] : undefined;
     if (newest) cand.to = /^v/.test(cand.from) ? newest : newest.replace(/^v/, "");
-    const lastRequest = requests.filter((r) => names.includes(r.container)).sort((a, b) => b.id - a.id)[0] ?? null;
+    const lastRequest = requests.filter((r) => names.includes(r.container) && hostOf(r) === hostOf(primary)).sort((a, b) => b.id - a.id)[0] ?? null;
     rows.push({
       key,
+      host: hostOf(primary),
+      offline: offlineSince(hostOf(primary)),
+      rollingBack: null,
       title: titleFor(primary),
       containers: names,
       subtitle: names.length === 1 && primary.project && primary.project.toLowerCase() !== names[0].toLowerCase() ? `${names[0]} · ${primary.project}` : names.join(", "),
@@ -94,6 +109,22 @@ export function buildBoard(containers: ContainerRow[], events: EventRow[], analy
       analysis,
       lastRequest,
       updatable: members.every((m) => m.updatable),
+    });
+  }
+  // a unit being rolled back is listed even with no candidate: its last update is installed, so nothing is pending for it
+  for (const req of requests.filter((r) => r.kind === "rollback" && isBusy(r))) {
+    const c = containers.find((x) => x.name === req.container && hostOf(x) === hostOf(req));
+    if (!c) continue;
+    const key = unitKey(c);
+    const going = { from: c.version ?? c.tag, to: req.targetVersion ?? "?" };
+    const existing = rows.find((r) => r.key === key);
+    if (existing) { existing.rollingBack = going; continue; }
+    const members = containers.filter((x) => unitKey(x) === key).map((x) => x.name).sort();
+    rows.push({
+      key, host: hostOf(c), offline: offlineSince(hostOf(c)), rollingBack: going, title: titleFor(c), containers: members,
+      subtitle: members.length === 1 && c.project && c.project.toLowerCase() !== members[0].toLowerCase() ? `${members[0]} · ${c.project}` : members.join(", "),
+      primary: c, candidate: { from: going.from, to: going.to, toVersion: going.to, daysBehind: 0, since: req.requestedAt }, analysis: null,
+      lastRequest: req, updatable: true,
     });
   }
   const order = (a: UnitRow, b: UnitRow) => b.candidate.daysBehind - a.candidate.daysBehind || a.primary.name.localeCompare(b.primary.name);
@@ -106,8 +137,9 @@ export const isBusy = (r: RequestRow | null) => !!r && (r.status === "queued" ||
 export const needsAttention = (r: RequestRow | null) => !!r && r.status === "done" && ATTENTION.has(r.outcome ?? "");
 
 /** Rows "Atualizar seguras" queues: a `safe` verdict, nothing queued or running, and no failed last try. */
-export const safeBatch = (board: Board): string[] =>
-  board.pending.filter((r) => r.analysis?.verdict === "safe" && !isBusy(r.lastRequest) && !needsAttention(r.lastRequest)).map((r) => r.primary.name);
+export const safeTargets = (board: Board): { container: string; host: string }[] =>
+  board.pending.filter((r) => r.analysis?.verdict === "safe" && !r.offline && !r.rollingBack && !isBusy(r.lastRequest) && !needsAttention(r.lastRequest)).map((r) => ({ container: r.primary.name, host: r.host }));
+export const safeBatch = (board: Board): string[] => safeTargets(board).map((t) => t.container);
 
 export type Summary = { pending: number; updatable_now: number; breaking: number; oldest_days: number; oldest_container: string | null; attention: number };
 
@@ -118,7 +150,7 @@ export function summarize(board: Board): Summary & { breakingNames: string[]; at
   const attention = p.filter((r) => needsAttention(r.lastRequest));
   return {
     pending: p.length,
-    updatable_now: p.filter((r) => !isBusy(r.lastRequest)).length,
+    updatable_now: p.filter((r) => !isBusy(r.lastRequest) && !r.offline).length,
     breaking: breaking.length,
     oldest_days: oldest?.candidate.daysBehind ?? 0,
     oldest_container: oldest ? oldest.primary.name : null,
