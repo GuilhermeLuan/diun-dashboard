@@ -1,9 +1,9 @@
 # notes-rollback-remote-host proofs
 
-**HEAD**: 91ab90d
+**HEAD**: d533d24
 **Tree**: clean
 **Shell**: /bin/sh
-**Result**: 53 pass, 6 fail
+**Result**: 56 pass, 4 fail
 
 | Check | Proof | Result |
 | --- | --- | --- |
@@ -22,6 +22,7 @@
 | C13 | `run e2e / ✓ [rh] C13:` | pass |
 | C14 | `run e2e / ✓ [rh] C14:` | pass |
 | C15 | `run e2e / ✓ [rh] C15:` | pass |
+| C15 | `run unit / ✓ [rh] C15:` | pass |
 | C16 | `run e2e / ✓ [rh] C16:` | pass |
 | C17 | `run e2e / ✓ [rh] C17:` | pass |
 | C18 | `run e2e / ✓ [rh] C18:` | pass |
@@ -59,12 +60,12 @@
 | C49 | `run unit / ✓ [rh] C49:` | pass |
 | C50 | `run e2e / ✓ [rh] C50:` | pass |
 | C51 | `run unit / ✓ [rh] C51:` | pass |
-| C52 | `browser - reach the state, save captures/notes-panel.running.png` | **not judged** (screens.md) |
-| C53 | `browser - reach the state, save captures/security-mark.running.png` | **not judged** (screens.md) |
-| C54 | `browser - reach the state, save captures/history-rollback.running.png` | **not judged** (screens.md) |
-| C55 | `browser - reach the state, save captures/rollback-dialog.running.png` | **not judged** (screens.md) |
-| C56 | `browser - reach the state, save captures/rollback-states.running.png` | **not judged** (screens.md) |
-| C57 | `browser - reach the state, save captures/remote-host.running.png` | **not judged** (screens.md) |
+| C52 | `browser - reach the state, save captures/notes-panel.running.png` | **diverges** (screens.md) |
+| C53 | `browser - reach the state, save captures/security-mark.running.png` | **diverges** (screens.md) |
+| C54 | `browser - reach the state, save captures/history-rollback.running.png` | pass |
+| C55 | `browser - reach the state, save captures/rollback-dialog.running.png` | pass |
+| C56 | `browser - reach the state, save captures/rollback-states.running.png` | **diverges** (screens.md) |
+| C57 | `browser - reach the state, save captures/remote-host.running.png` | **diverges** (screens.md) |
 | Build | `npx tsc --noEmit` | pass |
 
 ## Output
@@ -72,27 +73,27 @@
 `Run unit` - exit 0
 
 ```
-      Tests  102 passed (102)
-   Start at  12:19:44
-   Duration  3.99s (import 60%, tests 37%, transform 2%, worker 1%)
+      Tests  105 passed (105)
+   Start at  12:25:11
+   Duration  5.79s (import 64%, tests 34%, transform 1%, worker 1%)
 
-    Isolate  20 workers spawned · ~44ms startup each (spawn + environment, per file)
-             at least ~845ms faster with isolate: false — reuses workers across files instead of one per file
-
-stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:19:44.886Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+    Isolate  20 workers spawned · ~63ms startup each (spawn + environment, per file)
+             at least ~1.19s faster with isolate: false — reuses workers across files instead of one per file
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:19:44.935Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-12-06T15:25:12.223Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:19:45.023Z WARN [Better Auth]: Invalid password
+2026-12-06T15:25:12.275Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+
+stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
+2026-12-06T15:25:12.361Z WARN [Better Auth]: Invalid password
 ```
 
 `Run e2e` - exit 0
 
 ```
-  ✓  38 [signed-in] › e2e/rollback.spec.ts:90:1 › [rh] C19: confirming posts the rollback and lists the unit as Revertendo; 409 and 422 keep the dialog (305ms)
+  ✓  38 [signed-in] › e2e/rollback.spec.ts:90:1 › [rh] C19: confirming posts the rollback and lists the unit as Revertendo; 409 and 422 keep the dialog (354ms)
   -  39 [signed-in] › e2e/screens.spec.ts:45:1 › notes-panel
   -  40 [signed-in] › e2e/screens.spec.ts:65:1 › security-mark
   -  41 [signed-in] › e2e/screens.spec.ts:104:1 › history-rollback
@@ -101,10 +102,10 @@ stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and i
   -  44 [signed-in] › e2e/screens.spec.ts:138:1 › remote-host
 
   6 skipped
-  38 passed (14.0s)
-[WebServer] 2026-12-06T15:19:51.919Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+  38 passed (21.2s)
+[WebServer] 2026-12-06T15:25:23.424Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
 [WebServer] ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
-[WebServer] 2026-12-06T15:19:53.641Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-12-06T15:19:53.731Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-12-06T15:19:54.685Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-12-06T15:25:25.483Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-12-06T15:25:25.710Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-12-06T15:25:28.141Z WARN [Better Auth]: Invalid password
 ```
