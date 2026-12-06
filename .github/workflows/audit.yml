@@ -1,0 +1,27 @@
+name: audit
+
+# A gate on known vulnerabilities in the dependency tree. It also runs weekly, because an advisory can be published
+# against a package that has not changed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # fails on a moderate or worse advisory in any dependency, dev ones included: they build the image
+      - run: npm audit --audit-level=moderate
+      # the lockfile must be what npm ci installs, or the audit reads a tree nobody runs
+      - run: npm ci --dry-run
