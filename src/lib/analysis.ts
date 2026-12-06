@@ -34,9 +34,19 @@ export function verifyVerdict(
   return { verdict: "unknown", reason: "unverified_excerpt", excerpt: null, summary };
 }
 
+/** A sentence, not a fragment: a lone "." is a substring of any notes. */
+export const MIN_SECURITY_SENTENCE = 20;
+
+/** The mark counts only when its sentence is literally in the notes: an invented mark would teach him to ignore the mark. */
+export function verifySecurity(answer: { security_excerpt?: unknown }, notes: string): { security: boolean; securityExcerpt: string | null } {
+  const sentence = typeof answer.security_excerpt === "string" ? answer.security_excerpt.trim() : "";
+  return sentence.length >= MIN_SECURITY_SENTENCE && notes.includes(sentence) ? { security: true, securityExcerpt: sentence } : { security: false, securityExcerpt: null };
+}
+
 export const HISTORY_LABELS: Record<string, string> = {
   updated: "Atualizado",
   rolled_back: "Rollback feito",
+  reverted: "Revertido",
   rollback_unhealthy: "Precisa de atenção",
   backup_failed: "Backup falhou",
   no_update: "Sem novidade",

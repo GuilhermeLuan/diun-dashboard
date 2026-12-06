@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { PanelView } from "@/lib/panel";
 import { Arrow, Badge, Button, type Tone, type Variant } from "./ui";
 
 export type RowView = {
   container: string;
+  /** the host the container runs on, and the tag shown for it (null on init01) */
+  host: string;
+  hostTag: string | null;
   title: string;
   subtitle: string;
   from: string;
@@ -19,6 +23,12 @@ export type RowView = {
   running: number | null;
   attention: { outcome: string; detail: string | null } | null;
   actionable: boolean;
+  /** the analysis found a security fix in the notes */
+  security: boolean;
+  /** `HH:mm` its host stopped answering, or null */
+  offline: string | null;
+  rollingBack: boolean;
+  panel: PanelView;
 };
 
 const VERDICT: Record<RowView["verdict"], [Tone, string]> = {
@@ -35,6 +45,8 @@ export function ServiceRow({ row }: { row: RowView }) {
   const [dialog, setDialog] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const post = (path: string) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container, host: row.host }) });
 
   useEffect(() => setRunning(row.running), [row.running]);
 
@@ -55,7 +67,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   async function queue() {
     setDialog(false);
     setError(null);
-    const res = await fetch("/api/updates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container }) });
+    const res = await post("/api/updates");
     const body = await res.json();
     if (res.status === 202) setRunning(body.id);
     else if (res.status === 409) setRunning(body.request.id);
@@ -86,7 +98,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   async function dismiss() {
     if (!confirm(`Ignorar ${row.title} ${row.to}? A linha volta quando sair uma versão mais nova.`)) return;
     setError(null);
-    const res = await fetch("/api/updates/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container }) });
+    const res = await post("/api/updates/dismiss");
     if (!res.ok) setError((await res.json().catch(() => ({}))).message ?? "Não deu para ignorar.");
     router.refresh();
   }
@@ -107,39 +119,113 @@ export function ServiceRow({ row }: { row: RowView }) {
     summary = "Atualizando: backup, recriação e health check em andamento…";
     button = ["ghost", "Atualizando…"];
   }
+  if (row.rollingBack) {
+    badge = ["info", "Revertendo"];
+    summary = "Revertendo: recriando o serviço e esperando o health check…";
+  }
+  if (row.offline) {
+    badge = ["unknown", "Offline"];
+    button = ["secondary", "Atualizar"];
+    summary = `${row.host} não respondeu desde ${row.offline}. Mostrando o último estado conhecido.`;
+  }
+  const blocked = !!running || !!row.offline || row.rollingBack;
+  const toggle = (e: React.MouseEvent) => {
+    // the buttons act on their own; only the chevron, a button too, opens the panel like the rest of the row
+    const hit = (e.target as HTMLElement).closest("button, a");
+    if (hit && !hit.hasAttribute("data-chevron")) return;
+    setOpen((o) => !o);
+  };
+  const panelId = `panel-${row.container}-${row.host}`;
 
   return (
-    <div data-testid="service-row" data-container={row.container} className="flex flex-col gap-3 border-b border-line px-4 py-4 last:border-b-0 md:flex-row md:items-center md:gap-6 md:px-6 md:py-3">
-      <div className="flex flex-col gap-1 md:w-60 md:shrink-0">
-        <span className="text-[15px] font-semibold">{row.title}</span>
-        <span className="text-xs text-muted">{row.subtitle}</span>
+    <div className="border-b border-line last:border-b-0">
+    <div data-testid="service-row" data-container={row.container} data-host={row.host} onClick={toggle} className="flex cursor-pointer flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:gap-6 md:px-6 md:py-3">
+      <div className="flex items-center gap-2.5 md:w-[310px] md:shrink-0">
+        <button type="button" data-chevron data-testid="row-chevron" aria-expanded={open} aria-controls={panelId} aria-label={`Notas de ${row.title}`} className="text-muted">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden><path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+        <div className="flex flex-col gap-1">
+          <span className="text-[15px] font-semibold">{row.title}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+            {row.subtitle}
+            {row.hostTag && <span data-testid="host-tag" className="whitespace-nowrap rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{row.hostTag}</span>}
+          </span>
+        </div>
       </div>
-      <div className="flex items-center gap-2 font-mono text-[13px] md:w-[200px] md:shrink-0">
-        <span className="text-muted">{row.from}</span>
+      <div className="flex items-center gap-2 font-mono text-[13px] md:w-[230px] md:shrink-0">
+        <span className="text-muted">{row.rollingBack ? row.from : row.from}</span>
         <Arrow />
         <span className="font-medium">{row.to}</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <Badge tone={badge[0]}>{badge[1]}</Badge>
+        <div className="flex flex-wrap gap-1.5">
+          <Badge tone={badge[0]}>{badge[1]}</Badge>
+          {row.security && !row.offline && <Badge tone="security">Segurança</Badge>}
+        </div>
         <p title={summary} className="line-clamp-3 text-[13px] text-muted [overflow-wrap:anywhere]">{summary}</p>
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-1 self-start md:w-[190px] md:shrink-0 md:flex-col md:items-stretch md:self-auto">
-        {row.actionable && (
-          <Button variant={button[0]} disabled={!!running} onClick={onAction}>
+        {row.actionable && !row.rollingBack && (
+          <Button variant={button[0]} disabled={blocked} onClick={onAction}>
             {button[1]}
           </Button>
         )}
+        {row.offline && <span className="text-[11px] text-muted">Indisponível: host offline</span>}
         <div className="flex gap-1 md:justify-center">
-          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={!!running || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
+          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
             {checking ? "Verificando…" : "Já atualizei"}
           </Button>
-          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={!!running} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
+          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
             Ignorar versão
           </Button>
         </div>
       </div>
-      {dialog && <ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} />}
+      {dialog && <div onClick={(e) => e.stopPropagation()}><ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} /></div>}
+    </div>
+    {open && <NotesPanel id={panelId} row={row} />}
+    </div>
+  );
+}
+
+function Cite({ tone, title, text }: { tone: "security" | "breaking"; title: string; text: string }) {
+  const c = tone === "security" ? ["bg-security-bg", "bg-security", "text-security"] : ["bg-breaking-bg", "bg-breaking", "text-breaking"];
+  return (
+    <div data-testid={`cite-${tone}`} className={`flex overflow-hidden rounded-md ${c[0]}`}>
+      <span className={`w-[3px] shrink-0 ${c[1]}`} />
+      <div className="flex flex-col gap-1.5 px-3.5 py-3">
+        <span className={`text-xs font-medium ${c[2]}`}>{title}</span>
+        <p className="font-mono text-xs leading-[18px] [overflow-wrap:anywhere]">“{text}”</p>
+      </div>
+    </div>
+  );
+}
+
+/** What the analysis already holds, in place; it asks nothing new. */
+function NotesPanel({ id, row }: { id: string; row: RowView }) {
+  const p = row.panel;
+  return (
+    <div id={id} data-testid="notes-panel" onClick={(e) => e.stopPropagation()} className="mx-4 mb-4 flex flex-col gap-4 rounded-[10px] border border-line bg-bg p-4 md:ml-[74px] md:mr-6 md:flex-row md:gap-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="text-xs font-medium text-muted">Resumo da análise</span>
+        <p className={`text-[13px] leading-5 ${p.muted ? "text-muted" : ""}`}>{p.text}</p>
+        {p.securityExcerpt && <Cite tone="security" title={`Correção de segurança · ${row.to} · release notes`} text={p.securityExcerpt} />}
+        {p.breakingExcerpt && <Cite tone="breaking" title={`Trecho de ${row.to} · release notes`} text={p.breakingExcerpt} />}
+      </div>
+      <div className="flex flex-col gap-2.5 md:w-[300px] md:shrink-0">
+        <span className="text-xs font-medium text-muted">Releases lidas</span>
+        {p.releases.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {p.releases.map((r) => <span key={r} className="rounded-full border border-line bg-surface px-2 py-[3px] font-mono text-xs">{r}</span>)}
+          </div>
+        ) : <span className="text-[13px] text-muted">nenhuma</span>}
+        {p.notesUrl && (
+          <>
+            <span className="text-xs font-medium text-muted">Notas completas</span>
+            <a href={p.notesUrl} target="_blank" rel="noreferrer" className="text-[13px] font-medium text-primary [overflow-wrap:anywhere]">{p.notesUrl.replace("https://", "")} ↗</a>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -5,3 +5,7 @@ labels:
   - "diun.watch_repo=true"
   - "diun.sort_tags=semver"
   - "diun.include_tags=^v?\\d+\\.\\d+\\.\\d+$"
+
+# A service whose tag carries a variant (immich-machine-learning on pc-console runs `-cuda`) admits that variant only,
+# so Diun never reports `v3.5.0` for a container that runs `v3.4.2-cuda`. Its include_tags label value is:
+#   diun.include_tags=^v?\d+\.\d+\.\d+-cuda$

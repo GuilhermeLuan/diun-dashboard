@@ -13,3 +13,8 @@ export function formatWhen(d: Date, now: Date): string {
   const dm = new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }).format(d);
   return `${dm} ${time}`;
 }
+
+/** `HH:mm` of the instant in São Paulo. */
+export function spClock(d: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(d);
+}

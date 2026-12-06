@@ -20,6 +20,8 @@
   --color-unknown-bg: #efeff1;
   --color-info: #2f6feb;
   --color-info-bg: #e9f0fe;
+  --color-security: #6d28d9;
+  --color-security-bg: #f1ebfd;
 }
 
 body {

@@ -36,7 +36,7 @@ describe("analysis rules", () => {
 
   test("C41 maps outcomes to history labels", () => {
     expect(HISTORY_LABELS).toEqual({
-      updated: "Atualizado", rolled_back: "Rollback feito", rollback_unhealthy: "Precisa de atenção", backup_failed: "Backup falhou",
+      updated: "Atualizado", rolled_back: "Rollback feito", reverted: "Revertido", rollback_unhealthy: "Precisa de atenção", backup_failed: "Backup falhou",
       no_update: "Sem novidade", refused: "Recusado", failed: "Falhou",
     });
   });

@@ -2,7 +2,10 @@ import { db } from "@/lib/db";
 import { UNKNOWN_REASON_TEXT } from "@/lib/analysis";
 import { PageTitle } from "@/components/page-title";
 import { ServiceRow, type RowView } from "@/components/service-row";
-import { isBusy, needsAttention, safeBatch, type UnitRow } from "@/lib/candidates";
+import { isBusy, needsAttention, safeTargets, type UnitRow } from "@/lib/candidates";
+import { LOCAL_HOST } from "@/lib/hosts";
+import { panelOf } from "@/lib/panel";
+import { spClock } from "@/lib/time";
 import { UpdateSafe } from "@/components/update-safe";
 import { loadBoard } from "@/server/board";
 
@@ -20,11 +23,13 @@ function view(r: UnitRow, actionable: boolean): RowView {
   const notUpdatable = r.containers.length ? NOT_UPDATABLE[r.primary.notUpdatableReason ?? ""] : null;
   return {
     container: r.primary.name,
+    host: r.host,
+    hostTag: r.host === LOCAL_HOST ? null : r.host,
     title: r.title,
     subtitle: r.subtitle,
     // a commit version reads "e524bca (2026-11-07)"; the row shows the hash
-    from: r.candidate.from.split(" (")[0],
-    to: r.candidate.to,
+    from: r.rollingBack ? r.rollingBack.from : r.candidate.from.split(" (")[0],
+    to: r.rollingBack ? r.rollingBack.to : r.candidate.to,
     verdict: a ? (a.verdict as RowView["verdict"]) : "analyzing",
     excerpt: a?.excerpt ?? null,
     reasonText,
@@ -34,6 +39,10 @@ function view(r: UnitRow, actionable: boolean): RowView {
     running: isBusy(r.lastRequest) ? r.lastRequest!.id : null,
     attention: needsAttention(r.lastRequest) ? { outcome: r.lastRequest!.outcome!, detail: r.lastRequest!.detail } : null,
     actionable,
+    security: a?.security === true,
+    offline: r.offline ? spClock(r.offline) : null,
+    rollingBack: !!r.rollingBack,
+    panel: panelOf(r),
   };
 }
 
@@ -71,7 +80,7 @@ export default function DashboardPage() {
         ))}
       </div>
       {board.pending.length ? (
-        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeBatch(board)} />}>
+        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeTargets(board)} />}>
           {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true)} />)}
         </Card>
       ) : (

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "./ui";
 
 /** Queues every green row through the same endpoint as each row's button; the first click asks, the second sends. */
-export function UpdateSafe({ containers }: { containers: string[] }) {
+export function UpdateSafe({ containers }: { containers: { container: string; host: string }[] }) {
   const router = useRouter();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -13,8 +13,8 @@ export function UpdateSafe({ containers }: { containers: string[] }) {
   const n = containers.length;
   async function run() {
     setBusy(true);
-    for (const container of containers) {
-      await fetch("/api/updates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container }) }).catch(() => undefined);
+    for (const { container, host } of containers) {
+      await fetch("/api/updates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container, host }) }).catch(() => undefined);
     }
     setBusy(false);
     setArmed(false);
