@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 7,
+  "next_id": 15,
   "lessons": [
     {
       "id": "L-001",
@@ -112,6 +112,150 @@
       ],
       "created": "2026-11-29T17:57:24Z",
       "last_seen": "2026-11-29T17:57:24Z"
+    },
+    {
+      "id": "L-007",
+      "key": "ac_gap::a rule about the latest request of a unit must compare by the unit s members not by the container name the request carries and its test needs a unit with two containers",
+      "text": "A rule about the latest request of a unit must compare by the unit's members, not by the container name the request carries, and its test needs a unit with two containers.",
+      "signal": "ac_gap",
+      "scope": "lib/rollback",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C15 (lib/rollback)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-008",
+      "key": "ac_gap::a second read of existing data for a new field must keep the stored row when that read fails and the test must cover the failing read not only the successful one",
+      "text": "A second read of existing data for a new field must keep the stored row when that read fails, and the test must cover the failing read, not only the successful one.",
+      "signal": "ac_gap",
+      "scope": "runner/analyzer",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C4 (runner/analyzer)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-009",
+      "key": "weak_test::a fake that throws where the real adapter swallows errors makes a failure branch look covered test the real adapter s distinction between not found and unreachable",
+      "text": "A fake that throws where the real adapter swallows errors makes a failure branch look covered; test the real adapter's distinction between not found and unreachable.",
+      "signal": "weak_test",
+      "scope": "runner/docker",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C28 (runner/docker)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-010",
+      "key": "spec_precision_gap::when surface lists a status for a route a criterion and a test must name it host unreachable was listed for the rollback route and built nowhere",
+      "text": "When Surface lists a status for a route, a criterion and a test must name it; host_unreachable was listed for the rollback route and built nowhere.",
+      "signal": "spec_precision_gap",
+      "scope": "api",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C20 (api)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-011",
+      "key": "weak_test::assert pruning by the exact list removed and the measure step by its call not by tocontain of one element",
+      "text": "Assert pruning by the exact list removed and the measure step by its call, not by toContain of one element.",
+      "signal": "weak_test",
+      "scope": "runner/executor",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C45 (runner/executor)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-012",
+      "key": "weak_test::a gesture that opens a confirm is proven by accepting it and reading its effect not by dismissing it",
+      "text": "A gesture that opens a confirm is proven by accepting it and reading its effect, not by dismissing it.",
+      "signal": "weak_test",
+      "scope": "e2e",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C9 (e2e)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-013",
+      "key": "ac_gap::a rule that a cited fragment must appear literally in the text needs a minimum length since a single character always appears",
+      "text": "A rule that a cited fragment must appear literally in the text needs a minimum length, since a single character always appears.",
+      "signal": "ac_gap",
+      "scope": "lib/analysis",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C1 (lib/analysis)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
+    },
+    {
+      "id": "L-014",
+      "key": "spec_deviation::two captures of one component must be drawn with the same copy before the plan binds them a different label in one is a departure the user has to rule on",
+      "text": "Two captures of one component must be drawn with the same copy before the plan binds them; a different label in one is a departure the user has to rule on.",
+      "signal": "spec_deviation",
+      "scope": "screens",
+      "status": "candidate",
+      "features": [
+        "notes-rollback-remote-host"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "captures/security-mark.png (screens)"
+      ],
+      "created": "2026-12-06T15:27:38Z",
+      "last_seen": "2026-12-06T15:27:38Z"
     }
   ]
 }

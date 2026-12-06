@@ -1,6 +1,6 @@
 # notes-rollback-remote-host proofs
 
-**HEAD**: 5d79c67
+**HEAD**: ec37ac5
 **Tree**: clean
 **Shell**: /bin/sh
 **Result**: 60 pass, 0 fail
@@ -74,26 +74,26 @@
 
 ```
       Tests  105 passed (105)
-   Start at  12:25:43
-   Duration  8.09s (import 59%, tests 38%, transform 1%, worker 1%)
+   Start at  12:26:53
+   Duration  6.68s (import 63%, tests 34%, transform 2%, worker 1%)
 
-    Isolate  20 workers spawned · ~92ms startup each (spawn + environment, per file)
-             at least ~1.74s faster with isolate: false — reuses workers across files instead of one per file
-
-stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:25:44.255Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+    Isolate  20 workers spawned · ~71ms startup each (spawn + environment, per file)
+             at least ~1.35s faster with isolate: false — reuses workers across files instead of one per file
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:25:44.355Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+2026-12-06T15:26:53.811Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
 
 stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
-2026-12-06T15:25:44.543Z WARN [Better Auth]: Invalid password
+2026-12-06T15:26:53.867Z WARN [Better Auth]: [better-auth] Base URL is not set. Set the baseURL option or BETTER_AUTH_URL env, or use a dynamic baseURL with allowedHosts for multi-host setups. Without it the origin is derived from the incoming request, and callbacks and redirects may not work correctly.
+
+stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and is idempotent
+2026-12-06T15:26:53.968Z WARN [Better Auth]: Invalid password
 ```
 
 `Run e2e` - exit 0
 
 ```
-  ✓  38 [signed-in] › e2e/rollback.spec.ts:90:1 › [rh] C19: confirming posts the rollback and lists the unit as Revertendo; 409 and 422 keep the dialog (760ms)
+  ✓  38 [signed-in] › e2e/rollback.spec.ts:90:1 › [rh] C19: confirming posts the rollback and lists the unit as Revertendo; 409 and 422 keep the dialog (357ms)
   -  39 [signed-in] › e2e/screens.spec.ts:45:1 › notes-panel
   -  40 [signed-in] › e2e/screens.spec.ts:65:1 › security-mark
   -  41 [signed-in] › e2e/screens.spec.ts:104:1 › history-rollback
@@ -102,10 +102,10 @@ stderr | tests/unit/seed.test.ts > admin seed > C1 seeds exactly one admin and i
   -  44 [signed-in] › e2e/screens.spec.ts:138:1 › remote-host
 
   6 skipped
-  38 passed (20.1s)
-[WebServer] 2026-12-06T15:25:57.192Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+  38 passed (20.9s)
+[WebServer] 2026-12-06T15:27:05.965Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
 [WebServer] ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
-[WebServer] 2026-12-06T15:25:59.453Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-12-06T15:25:59.694Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
-[WebServer] 2026-12-06T15:26:02.265Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-12-06T15:27:08.189Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-12-06T15:27:08.566Z WARN [Better Auth]: [better-auth] Warning: your BETTER_AUTH_SECRET appears low-entropy. Use a randomly generated secret for production.
+[WebServer] 2026-12-06T15:27:11.005Z WARN [Better Auth]: Invalid password
 ```
