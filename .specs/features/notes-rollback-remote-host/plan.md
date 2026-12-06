@@ -123,6 +123,7 @@ stateDiagram-v2
 | 5. Backup opt-out in users' compose files | label `diun-dashboard.backup=false` on any service of the unit skips the backup of that unit (AD-011) | raising the global 2 GB limit - every service would pay for one cache volume |
 | 6. Tag variant list | `config/variants.json` = `["cuda"]`; a tag is a version plus an optional `-<variant>` from that list, `-beta` and `-rc1` stay pre-releases | any alphabetic suffix - `-beta` would become a variant |
 
+- Added in the build: the unit key of an `init01` row stays as it is today (`<project>/<notes_repo>` or the name), so existing dismissals keep hiding their rows; the key of a remote row is prefixed with `<host>:`
 - Nothing else in this change is hard to reverse
 
 ## Criteria

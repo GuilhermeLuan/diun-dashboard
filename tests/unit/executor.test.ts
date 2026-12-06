@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -51,6 +51,10 @@ function fakeHost(infos: ContainerInfo[], o: FakeOpts = {}) {
     backup: async (sources, out) => { log.push(`backup ${sources.join(",")} -> ${out}`); if (o.backupError) throw new Error(o.backupError); },
     listFiles: async () => ["immich_server-20261101-000000.tar.gz", "immich_server-20261102-000000.tar.gz", "immich_server-20261129-120000.tar.gz"],
     remove: async (p) => { log.push(`rm ${p}`); },
+    exists: async (p) => existsSync(p),
+    readFile: async (p) => readFileSync(p, "utf8"),
+    writeFile: async (p, text) => writeFileSync(p, text),
+    copyFile: async (a, b) => copyFileSync(a, b),
     sleep: async (ms) => { t += ms; },
     now: () => Date.UTC(2026, 10, 29, 15, 0, 0) + t,
   };

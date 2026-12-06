@@ -1,8 +1,8 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { and, asc, eq } from "drizzle-orm";
 import { container, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { candidateFor } from "@/lib/candidates";
+import { variantOf } from "@/lib/versions";
 import { archiveName, archivesToPrune, backupSources, editComposeTags, resolveUnit, type ContainerInfo, type Unit } from "./unit";
 
 export type ContainerState = { status: string; restarting: boolean; health: string | null };
@@ -16,6 +16,10 @@ export interface Host {
   backup(sources: string[], outFile: string, limitMb: number): Promise<void>;
   listFiles(dir: string): Promise<string[]>;
   remove(path: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+  readFile(path: string): Promise<string>;
+  writeFile(path: string, text: string): Promise<void>;
+  copyFile(from: string, to: string): Promise<void>;
   sleep(ms: number): Promise<void>;
   now(): number;
 }
@@ -68,11 +72,17 @@ async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
 /** What a rollback needs, saved in `previous` before anything is touched so a restarted runner can undo a half-done update. */
 type Recovery = { images: Record<string, string>; tag: string | null; refs: Record<string, string>; dir: string; files: string[]; services: string[]; dependents?: string[]; edited: string[] };
 
+async function filesPresent(host: Host, files: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of files) if (await host.exists(f)) out.push(f);
+  return out;
+}
+
 const BAK = ".diun-dashboard.bak";
 
 /** Puts the unit back on its previous images and compose file and recreates it. */
 async function rollback(host: Host, r: Recovery) {
-  for (const f of r.edited) if (existsSync(`${f}${BAK}`)) copyFileSync(`${f}${BAK}`, f);
+  for (const f of r.edited) if (await host.exists(`${f}${BAK}`)) await host.copyFile(`${f}${BAK}`, f);
   for (const [name, id] of Object.entries(r.images)) await host.tag(id, r.refs[name]);
   await host.compose(r.dir, r.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...r.services]);
   await recreateDependents(host, r.dir, r.files, r.dependents ?? []);
@@ -118,7 +128,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     finish(db, req.id, fields);
   };
   const edited: string[] = [];
-  const restoreFiles = () => { for (const f of edited) copyFileSync(`${f}${BAK}`, f); };
+  const restoreFiles = async () => { for (const f of edited) await host.copyFile(`${f}${BAK}`, f); };
   let recovery: Recovery | null = null;
   const save = () => db.update(updateRequest).set({ previous: JSON.stringify(recovery) }).where(eq(updateRequest.id, req.id)).run();
   let stopped = false;
@@ -134,6 +144,8 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const row = notes.get(req.container);
     const target = row?.tagKind === "fixed" ? (candidateFor(row, db.select().from(updateEvent).all(), new Date(host.now()))?.to ?? req.targetVersion) : null;
     const fixed = !!target;
+    // `-cuda` is part of what the container is: a tag without it would silently swap the GPU image for the CPU one
+    if (fixed && variantOf(target!) !== variantOf(before[0].ref.split(":").pop()!)) return await done({ outcome: "failed", detail: `A tag ${target} tem outra variante que a instalada; nada mudou.` });
     if (fixed && target !== req.targetVersion) db.update(updateRequest).set({ targetVersion: target }).where(eq(updateRequest.id, req.id)).run();
     const newRef = (ref: string) => (fixed ? ref.replace(/:[^:/@]+$/, "") + ":" + target : ref);
     recovery = {
@@ -142,15 +154,15 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     };
     save();
     if (fixed) {
-      for (const f of unit.files.filter((f) => existsSync(f))) {
-        const text = readFileSync(f, "utf8");
+      for (const f of await filesPresent(host, unit.files)) {
+        const text = await host.readFile(f);
         const next = editComposeTags(text, unit.services, target!);
         if (next === text) continue;
-        copyFileSync(f, `${f}${BAK}`);
+        await host.copyFile(f, `${f}${BAK}`);
         // recorded before the write: a restart between the two restores an unchanged file, never misses an edited one
         edited.push(f);
         save();
-        writeFileSync(f, next);
+        await host.writeFile(f, next);
       }
     }
     const services = unit.services;
@@ -158,7 +170,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const changed: string[] = [];
     for (const b of before) if ((await host.imageId(newRef(b.ref))) !== b.imageId) changed.push(b.name);
     if (!changed.length) {
-      restoreFiles();
+      await restoreFiles();
       return await done({ outcome: "no_update", detail: "O pull não trouxe imagem nova." });
     }
 
@@ -170,7 +182,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     try {
       if (sources.length) await host.backup(sources, archive, s.backupLimitMb);
     } catch (e) {
-      restoreFiles();
+      await restoreFiles();
       for (const b of before) await host.tag(b.imageId, b.ref);
       await host.compose(unit.dir, unit.files, ["start", ...services]);
       return await done({ outcome: "backup_failed", detail: (e as Error).message });
@@ -183,7 +195,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
     if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous });
 
-    restoreFiles();
+    await restoreFiles();
     await rollback(host, recovery);
     const back = await healthy(host, unit, s);
     const name = backup ? basename(backup) : "sem backup";
@@ -193,7 +205,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
   } catch (e) {
     const msg = (e as Error).message;
     // a half-done update must not leave the compose file pointing at a tag that is not running
-    restoreFiles();
+    await restoreFiles();
     if (!stopped || !recovery) return await done({ outcome: "failed", detail: msg });
     // the unit was stopped or half-updated: put the previous version back up before reporting
     const previous = JSON.stringify({ images: recovery.images, tag: recovery.tag });

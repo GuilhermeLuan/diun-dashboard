@@ -1,3 +1,5 @@
+import variantList from "../../config/variants.json";
+
 export const FLOATING_TAGS = new Set(["latest", "develop", "stable", "sts", "main", "master", "nightly", "edge"]);
 const DATABASE_MARKERS = ["postgres", "pgvector", "valkey", "redis", "vchord", "couchdb", "ferretdb"];
 
@@ -84,14 +86,20 @@ export function updatability(c: {
   return { updatable: true, reason: null };
 }
 
-/** Semver-ish parse; null for pre-releases and non-versions. */
+/** The listed variant a tag ends with (`v3.4.2-cuda` -> `cuda`), or null: `-beta` and `-rc1` stay pre-releases. */
+export function variantOf(tag: string): string | null {
+  return (variantList as string[]).find((v) => tag.trim().endsWith(`-${v}`)) ?? null;
+}
+
 /**
  * Numeric parts of a release version, up to four (`6.4.4.10685`), or null for pre-releases and non-versions.
  * Packaging noise is dropped first: a `release-` prefix (qBittorrent's tags), LinuxServer's `-ls<n>` build
  * suffix, and anything after `_` (`5.3.0_v2.1.2` is qBittorrent plus its libtorrent).
  */
 export function parseVersion(v: string): number[] | null {
-  const core = v.trim().replace(/^release-/i, "").replace(/-ls\d+$/, "").split("_")[0];
+  const noVariant = v.trim().replace(/^release-/i, "").replace(/-ls\d+$/, "").split("_")[0];
+  const variant = variantOf(noVariant);
+  const core = variant ? noVariant.slice(0, -(variant.length + 1)) : noVariant;
   const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(core);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0), Number(m[4] ?? 0)] : null;
 }

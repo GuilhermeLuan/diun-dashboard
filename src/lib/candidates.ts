@@ -1,4 +1,4 @@
-import { compareVersions, parseVersion, splitImage } from "./versions";
+import { compareVersions, parseVersion, splitImage, variantOf } from "./versions";
 import { spDay } from "./time";
 
 export type ContainerRow = {
@@ -32,7 +32,7 @@ export function candidateFor(c: ContainerRow, events: EventRow[], now: Date): Ca
   if (c.tagKind === "fixed") {
     const newer = mine.filter((e) => {
       const tag = splitImage(e.image).tag;
-      return e.status === "new" && e.supersededBy == null && parseVersion(tag) && c.version && compareVersions(tag, c.version) > 0;
+      return e.status === "new" && e.supersededBy == null && parseVersion(tag) && c.version && variantOf(tag) === variantOf(c.tag) && compareVersions(tag, c.version) > 0;
     });
     if (!newer.length) return null;
     const best = newer.reduce((a, b) => (compareVersions(splitImage(b.image).tag, splitImage(a.image).tag) > 0 ? b : a));
