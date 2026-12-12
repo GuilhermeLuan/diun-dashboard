@@ -157,7 +157,7 @@ describe("LLM slots", () => {
     expect(s.calls[0].url).toBe(OLLAMA_URL);
   });
 
-  test("LLM-19 stores fetch_failed without calling anyone when every slot is skipped", async () => {
+  test("LLM-19 stores fetch_failed without calling anyone when no slot has a credential", async () => {
     delete process.env.OLLAMA_BASE_URL;
     const s = setup(() => "ok");
     save(s.db, "llm_primary", "ollama", "qwen");
