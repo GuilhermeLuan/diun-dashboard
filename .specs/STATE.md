@@ -16,3 +16,14 @@
 | AD-010 | Only the runner reaches another host, over SSH with a dedicated key it alone holds; hosts are declared in the runner's configuration, a container is identified by host and name, and every effect on a host (Docker, compose file, backup) goes through that host | Asked which way to add the Immich ML on pc-console (runner over SSH, notice-only, or a runner there) - user: "Acredio que isso, faca o teste ai paizao." (the SSH runner); extends AD-001 | active | 2026-12-06 |
 | AD-011 | A service whose compose file carries the label `diun-dashboard.backup=false` is updated without a backup | Asked "O que fazer com o backup desse serviço?" (the ML model cache is several GB) - user: "Label para dispensar o backup (Recomendado)" | active | 2026-12-06 |
 | AD-012 | The breaking box of the notes panel reads "Trecho de <version> · release notes", as in the update dialog, never "Breaking change · <version> · release notes" | Asked "Dois frames do Figma desenham rótulos diferentes para a caixa laranja do painel de notas… qual vale?" - user: "Trecho de <versão> · release notes (Recomendado)" | active | 2026-12-06 |
+| AD-013 | The model that reads release notes is chosen per slot (principal, fallback) in the `setting` table (`llm_primary`, `llm_fallback`), read by the runner at the start of each analysis round; credentials stay in the environment (`OLLAMA_BASE_URL`, `DEEPSEEK_API_KEY`) and never reach the screen or the database | Asked "Como configurar o modelo principal e o de fallback?" - user: "Quero configurar as credencias no .env, porem quero ocnfigurar o modelo principal e de fallback pelo frotend."; names: "OLLAMA_BASE_URL + DEEPSEEK_API_KEY (Recomendado)"; extends AD-003 | active | 2026-12-12 |
+
+## Testing
+
+> From `package.json`, `vitest.config.ts`, `.github/workflows/image.yml` - confirmed by the user on 2026-12-12 ("Aprovado, pode implementar").
+
+| Code layer | Test type | Depth | Location | Command |
+| --- | --- | --- | --- | --- |
+| Rules, runner, server functions, route handlers | unit (vitest) | 1:1 to criteria, each failure branch | `tests/unit/*.test.ts` | `npx vitest run <file> --reporter=verbose` |
+| Screens | e2e (Playwright) | existing flows; a new screen gets a walk | `e2e/*.spec.ts` | `npx playwright test --reporter=list` |
+| Build gate | type check, whole unit suite | every commit | - | `npx tsc --noEmit; npx vitest run --reporter=verbose` |
