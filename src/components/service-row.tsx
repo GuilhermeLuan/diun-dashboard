@@ -247,7 +247,7 @@ function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: (
           <Badge tone={tone}>{label}</Badge>
           <h2 id={`t-${row.container}`} className="text-xl font-semibold">Atualizar {row.title} de {row.from} para {row.to}?</h2>
           <p className="text-sm text-muted">
-            {breaking ? "O DeepSeek encontrou uma breaking change nas release notes. Leia o trecho abaixo antes de continuar." : "O DeepSeek não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
+            {breaking ? "O modelo encontrou uma breaking change nas release notes. Leia o trecho abaixo antes de continuar." : "O modelo não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
           </p>
         </div>
         {breaking && row.excerpt ? (
