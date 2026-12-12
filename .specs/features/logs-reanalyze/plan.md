@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-12 - user: "Aprovado, pode implementar"
 **Settled mid-build:** none
-**Review:** not sent
+**Review:** sent at 30e38a5
 **Fix pass:** not done
 **Break the plan:** round 1 - critical: 0, high: 3 - (1) reanálise que falha sobrescreve um veredito bom: fica, é o que o usuário aprovou em Q5 ("substitui, mesmo quando a anterior era seguro ou breaking") e a linha vira "Inconclusivo", que ainda exige a confirmação extra antes de atualizar; (2) a reanálise bloqueava o laço do runner: agora uma linha por volta do laço e `claimNext` roda antes de cada uma, critério 23 sem o "10 s"; (3) redação de segredos incompleta: critérios 1 e 14 e o mecanismo agora cobrem `GITHUB_TOKEN`, usuário e senha da URL do Ollama, e o endereço logado perde usuário, senha e query
 
