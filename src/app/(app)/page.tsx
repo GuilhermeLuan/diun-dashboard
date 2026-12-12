@@ -83,7 +83,7 @@ export default function DashboardPage() {
         ))}
       </div>
       {board.pending.length ? (
-        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<div className="ml-auto flex items-center gap-2"><ReanalyzeFailed count={failed} /><UpdateSafe containers={safeTargets(board)} /></div>}>
+        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<div className="ml-auto flex items-center gap-2"><ReanalyzeFailed count={failed} /><UpdateSafe containers={safeTargets(board, reanalyzing)} /></div>}>
           {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true, reanalyzing.has(r.key))} />)}
         </Card>
       ) : (

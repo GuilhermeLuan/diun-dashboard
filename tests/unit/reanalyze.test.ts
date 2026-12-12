@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { appLog, releaseAnalysis, setting, updateEvent, type Db } from "@/lib/db";
+import { safeTargets } from "@/lib/candidates";
 import { analyzePending, reanalyzeNext, type Fetch } from "@/runner/analyzer";
 import { failedRows, loadBoard, nextReanalysis, requestReanalysis } from "@/server/board";
 import { addContainer, tempDb } from "../helpers/db";
@@ -92,6 +93,16 @@ describe("re-analysis", () => {
     expect([...loadBoard(db, now).reanalyzing]).toEqual([keyOf(db, "immich")]);
     await reanalyzeNext(db, fn, now);
     expect(failedRows(loadBoard(db, now).board)).toEqual([]);
+  });
+
+  test("C23 a row being analysed again is left out of the safe batch", async () => {
+    const db = seed();
+    const { fn } = world();
+    await analyzePending(db, fn, now);
+    expect(safeTargets(loadBoard(db, now).board).map((t) => t.container)).toContain("immich");
+    requestReanalysis(db, { container: "immich" }, "a", now);
+    const { board, reanalyzing } = loadBoard(db, now);
+    expect(safeTargets(board, reanalyzing).map((t) => t.container)).toEqual(["paperless"]);
   });
 
   test("C25 a container with nothing pending creates no request", () => {
