@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { db, host as hostTable } from "@/lib/db";
 import { inventoryPending } from "@/server/board";
-import { analyzePending } from "./analyzer";
+import { analyzePending, reanalyzeNext } from "./analyzer";
 import { runRequest } from "./dispatch";
 import { claimNext, recoverInterrupted } from "./executor";
 import { createRegistry, loadHostsConfig, probeHosts, setReachable } from "./hosts";
@@ -49,9 +49,12 @@ async function main() {
       await probeHosts(db(), registry, new Date(), (name) => refresh([name])).catch((e) => log(`probe failed: ${e.message}`));
       lastProbe = Date.now();
     } else {
-      // pick new notices' analyses up between inventories
-      await analyzePending(db()).catch(() => 0);
-      await new Promise((r) => setTimeout(r, 5_000));
+      // a row asked for again goes first, one per turn, so the loop sees a queued update before the next one
+      if (!(await reanalyzeNext(db()).catch(() => false))) {
+        // pick new notices' analyses up between inventories
+        await analyzePending(db()).catch(() => 0);
+        await new Promise((r) => setTimeout(r, 5_000));
+      }
     }
   }
 }

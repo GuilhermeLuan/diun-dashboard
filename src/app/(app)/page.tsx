@@ -7,7 +7,8 @@ import { LOCAL_HOST } from "@/lib/hosts";
 import { panelOf } from "@/lib/panel";
 import { spClock } from "@/lib/time";
 import { UpdateSafe } from "@/components/update-safe";
-import { loadBoard } from "@/server/board";
+import { ReanalyzeFailed } from "@/components/reanalyze-failed";
+import { failedRows, loadBoard } from "@/server/board";
 
 const NOT_UPDATABLE: Record<string, string> = {
   database: "Imagem de banco: atualize pelo procedimento de dump/restore.",
@@ -16,7 +17,7 @@ const NOT_UPDATABLE: Record<string, string> = {
   no_compose: "Container sem compose.",
 };
 
-function view(r: UnitRow, actionable: boolean): RowView {
+function view(r: UnitRow, actionable: boolean, reanalyzing: boolean): RowView {
   const a = r.analysis;
   const commitOnly = a?.reason === "no_range" && r.primary.versionSource === "commit";
   const reasonText = a?.verdict === "unknown" && a.reason ? `${UNKNOWN_REASON_TEXT[a.reason]}${commitOnly ? " (só o commit)" : ""}` : null;
@@ -30,10 +31,11 @@ function view(r: UnitRow, actionable: boolean): RowView {
     // a commit version reads "e524bca (2026-11-07)"; the row shows the hash
     from: r.rollingBack ? r.rollingBack.from : r.candidate.from.split(" (")[0],
     to: r.rollingBack ? r.rollingBack.to : r.candidate.to,
-    verdict: a ? (a.verdict as RowView["verdict"]) : "analyzing",
+    verdict: a && !reanalyzing ? (a.verdict as RowView["verdict"]) : "analyzing",
+    reanalyzing,
     excerpt: a?.excerpt ?? null,
     reasonText,
-    summary: actionable ? (a?.summary ?? (reasonText ? `${reasonText}. Leia as notas antes de atualizar.` : "Analisando as release notes…")) : (notUpdatable ?? a?.summary ?? ""),
+    summary: reanalyzing ? "Analisando as release notes…" : actionable ? (a?.summary ?? (reasonText ? `${reasonText}. Leia as notas antes de atualizar.` : "Analisando as release notes…")) : (notUpdatable ?? a?.summary ?? ""),
     releases: a?.releases ? (JSON.parse(a.releases) as string[]) : [],
     notesUrl: r.primary.notesRepo ? `https://github.com/${r.primary.notesRepo}/releases` : null,
     running: isBusy(r.lastRequest) ? r.lastRequest!.id : null,
@@ -60,7 +62,8 @@ function Card({ title, subtitle, action, children }: { title: string; subtitle: 
 }
 
 export default function DashboardPage() {
-  const { board, summary } = loadBoard(db());
+  const { board, summary, reanalyzing } = loadBoard(db());
+  const failed = failedRows(board).filter((r) => !reanalyzing.has(r.key)).length;
   const stats: [string, string, string, string][] = [
     ["Pendentes", String(summary.pending), "text-ink", `${summary.updatable_now} atualizáveis agora`],
     ["Breaking change", String(summary.breaking), "text-breaking", summary.breakingNames.join(", ") || "nenhum"],
@@ -80,8 +83,8 @@ export default function DashboardPage() {
         ))}
       </div>
       {board.pending.length ? (
-        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<UpdateSafe containers={safeTargets(board)} />}>
-          {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true)} />)}
+        <Card title="Pendentes" subtitle="ordenado por dias de atraso" action={<div className="ml-auto flex items-center gap-2"><ReanalyzeFailed count={failed} /><UpdateSafe containers={safeTargets(board)} /></div>}>
+          {board.pending.map((r) => <ServiceRow key={r.key} row={view(r, true, reanalyzing.has(r.key))} />)}
         </Card>
       ) : (
         <section className="rounded-[14px] border border-line bg-surface px-6 py-10 text-center">
@@ -90,7 +93,7 @@ export default function DashboardPage() {
       )}
       {board.noticeOnly.length > 0 && (
         <Card title="Só aviso" subtitle="banco de dados ou build local — sem botão">
-          {board.noticeOnly.map((r) => <ServiceRow key={r.key} row={view(r, false)} />)}
+          {board.noticeOnly.map((r) => <ServiceRow key={r.key} row={view(r, false, reanalyzing.has(r.key))} />)}
         </Card>
       )}
     </main>

@@ -1,7 +1,8 @@
-import { desc, eq, max } from "drizzle-orm";
+import { desc, eq, like, max } from "drizzle-orm";
 import { container, dismissal, host, releaseAnalysis, setting, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { LOCAL_HOST } from "@/lib/hosts";
 import { buildBoard, headerLine, summarize, type UnitRow } from "@/lib/candidates";
+import { logEvent } from "@/lib/logs";
 
 export function loadBoard(db: Db, now = new Date()) {
   const containers = db.select().from(container).all();
@@ -10,7 +11,7 @@ export function loadBoard(db: Db, now = new Date()) {
   const skipped = new Set(db.select().from(dismissal).all().map((d) => `${d.unitKey}\0${d.toVersion}`));
   const keep = (r: UnitRow) => !skipped.has(`${r.key}\0${r.candidate.toVersion}`);
   const board = { pending: built.pending.filter(keep), noticeOnly: built.noticeOnly.filter(keep) };
-  return { board, summary: summarize(board), header: headerLine(containers, requests, now) };
+  return { board, summary: summarize(board), header: headerLine(containers, requests, now), reanalyzing: reanalyzing(db) };
 }
 
 /** Finished requests, newest first; a queued or running one lives on its dashboard row. */
@@ -39,3 +40,29 @@ export function inventoryPending(db: Db): number | null {
   const last = db.select({ at: max(container.refreshedAt) }).from(container).get()?.at?.getTime() ?? 0;
   return asked > last ? asked : null;
 }
+
+const REANALYZE = "reanalyze:";
+
+/** Unit keys whose analysis was asked again and is not done yet. */
+export const reanalyzing = (db: Db): Set<string> => new Set(db.select().from(setting).where(like(setting.key, `${REANALYZE}%`)).all().map((s) => s.key.slice(REANALYZE.length)));
+
+/** Rows whose last analysis failed, the ones "Reanalisar falhas" redoes. */
+export const failedRows = (board: { pending: UnitRow[]; noticeOnly: UnitRow[] }) => [...board.pending, ...board.noticeOnly].filter((r) => r.analysis?.reason === "fetch_failed");
+
+/** Asks the runner to analyse a row again, or every failed one. One request per row: a second ask while it is open changes nothing. */
+export function requestReanalysis(db: Db, target: { container?: unknown; host?: string; failed?: boolean }, by: string, now = new Date()): { ok: true; requested: number } | { ok: false } {
+  const { board } = loadBoard(db, now);
+  const all = [...board.pending, ...board.noticeOnly];
+  const rows = target.failed ? failedRows(board) : all.filter((r) => r.host === (target.host ?? LOCAL_HOST) && typeof target.container === "string" && r.containers.includes(target.container));
+  if (!rows.length && !target.failed) return { ok: false };
+  for (const r of rows) {
+    const added = db.insert(setting).values({ key: `${REANALYZE}${r.key}`, value: String(now.getTime()) }).onConflictDoNothing().run().changes;
+    if (added) logEvent(db, "info", "analise", `${r.host}/${r.primary.name} ${r.candidate.from.split(" (")[0]}→${r.candidate.toVersion} · reanálise pedida por ${by}`);
+  }
+  return { ok: true, requested: rows.length };
+}
+
+/** The oldest open request, if any. */
+export const nextReanalysis = (db: Db): string | null => [...reanalyzing(db)][0] ?? null;
+
+export const finishReanalysis = (db: Db, key: string) => void db.delete(setting).where(eq(setting.key, `${REANALYZE}${key}`)).run();

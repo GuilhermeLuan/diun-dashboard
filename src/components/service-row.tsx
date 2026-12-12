@@ -28,6 +28,8 @@ export type RowView = {
   /** `HH:mm` its host stopped answering, or null */
   offline: string | null;
   rollingBack: boolean;
+  /** its analysis was asked again and the runner has not finished */
+  reanalyzing: boolean;
   panel: PanelView;
 };
 
@@ -49,6 +51,20 @@ export function ServiceRow({ row }: { row: RowView }) {
   const post = (path: string) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container, host: row.host }) });
 
   useEffect(() => setRunning(row.running), [row.running]);
+
+  // the runner answers a re-analysis on its own turn: ask the page again until the request is gone
+  useEffect(() => {
+    if (!row.reanalyzing) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [row.reanalyzing, router]);
+
+  async function reanalyze() {
+    setError(null);
+    const res = await post("/api/analyses/rerun");
+    if (!res.ok) setError((await res.json().catch(() => ({}))).message ?? "Não deu para pedir a análise.");
+    router.refresh();
+  }
 
   useEffect(() => {
     if (!running) return;
@@ -172,6 +188,11 @@ export function ServiceRow({ row }: { row: RowView }) {
           </Button>
         )}
         {row.offline && <span className="text-[11px] text-muted">Indisponível: host offline</span>}
+        <div className="flex md:justify-center">
+          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={row.reanalyzing} onClick={reanalyze} title="Ler as release notes de novo com o modelo">
+            {row.reanalyzing ? "Analisando…" : "Analisar de novo"}
+          </Button>
+        </div>
         <div className="flex gap-1 md:justify-center">
           <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
             {checking ? "Verificando…" : "Já atualizei"}

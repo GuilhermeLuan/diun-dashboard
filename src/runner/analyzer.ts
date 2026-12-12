@@ -5,6 +5,7 @@ import { selectReleases, verifySecurity, verifyVerdict, type Release } from "@/l
 import { compareVersions, parseVersion } from "@/lib/versions";
 import { endpoint, headers, loadSlots, type Slot } from "@/lib/llm";
 import { logEvent, safeUrl } from "@/lib/logs";
+import { finishReanalysis, nextReanalysis } from "@/server/board";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -87,13 +88,15 @@ function asker(db: Db, fetchFn: Fetch, slots: Slot[]) {
   };
 }
 
-/** Analyses every pending candidate's range once; `fetch_failed` rows are retried only with `retryFailed` (AD-003). */
-export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date(), opts: { retryFailed?: boolean } = {}): Promise<number> {
+/** Analyses every pending candidate's range once; `fetch_failed` rows are retried only with `retryFailed` (AD-003). With `only`, just those rows, and again even if they were analysed. */
+export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date(), opts: { retryFailed?: boolean; only?: Set<string> } = {}): Promise<number> {
   const board = buildBoard(db.select().from(container).all(), db.select().from(updateEvent).all(), [], db.select().from(updateRequest).all(), now);
   const existing = db.select().from(releaseAnalysis).all();
   const ask = asker(db, fetchFn, loadSlots(db));
   let calls = 0;
   for (const row of [...board.pending, ...board.noticeOnly]) {
+    if (opts.only && !opts.only.has(row.key)) continue;
+    const forced = !!opts.only;
     const c = row.primary;
     const key = { notesRepo: c.notesRepo, fromVersion: c.version, toVersion: row.candidate.toVersion };
     const ctx = `${hostOf(c)}/${c.name} ${c.version ?? "?"}→${row.candidate.toVersion}`;
@@ -101,8 +104,8 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
     // no_range is retried too: it costs one GitHub call and no model call, and the release may appear later
     // an analysis from before the security mark existed is read once more, but only if its notes were read (releases)
-    const reread = !!prior && prior.security == null && !!prior.releases && prior.releases !== "[]";
-    if (prior && !reread && (!["fetch_failed", "no_range"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
+    const reread = !forced && !!prior && prior.security == null && !!prior.releases && prior.releases !== "[]";
+    if (prior && !forced && !reread && (!["fetch_failed", "no_range"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
     let result: Partial<typeof releaseAnalysis.$inferInsert>;
     const versionKnown = !!c.version && c.versionSource !== "commit" && !!parseVersion(c.version);
     if (!c.notesRepo) result = { verdict: "unknown", reason: "no_notes_repo" };
@@ -138,4 +141,16 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     else db.insert(releaseAnalysis).values(values).run();
   }
   return calls;
+}
+
+/** One asked-for analysis per call, so a queued update waits for one row at most; the request is closed even when the row is gone or the analysis fails. */
+export async function reanalyzeNext(db: Db, fetchFn: Fetch = fetch, now = new Date()): Promise<boolean> {
+  const key = nextReanalysis(db);
+  if (!key) return false;
+  try {
+    await analyzePending(db, fetchFn, now, { only: new Set([key]) });
+  } finally {
+    finishReanalysis(db, key);
+  }
+  return true;
 }
