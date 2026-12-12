@@ -54,5 +54,7 @@ export function listLogs(db: Db, onlyErrors = false) {
 }
 
 export function pruneLogs(db: Db, now = new Date()): void {
-  db.delete(appLog).where(lt(appLog.at, new Date(now.getTime() - RETENTION_MS))).run();
+  try {
+    db.delete(appLog).where(lt(appLog.at, new Date(now.getTime() - RETENTION_MS))).run();
+  } catch { /* housekeeping must not stop the inventory */ }
 }

@@ -1,3 +1,4 @@
+import { logEvent } from "@/lib/logs";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { host as hostTable, type Db } from "@/lib/db";
@@ -44,6 +45,7 @@ export function createRegistry(config: Record<string, HostConfig>, runnerFor: (c
 export function setReachable(db: Db, name: string, reachable: boolean, now: Date) {
   const prev = db.select().from(hostTable).where(eq(hostTable.name, name)).get();
   if (prev && !prev.reachable && !reachable) return;
+  if (prev ? prev.reachable !== reachable : !reachable) logEvent(db, reachable ? "info" : "warn", "host", `${name} ${reachable ? "voltou" : "ficou offline"}`);
   db.insert(hostTable).values({ name, reachable, checkedAt: now }).onConflictDoUpdate({ target: hostTable.name, set: { reachable, checkedAt: now } }).run();
 }
 

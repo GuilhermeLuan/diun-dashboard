@@ -1,3 +1,4 @@
+import { logEvent } from "@/lib/logs";
 import { basename, join } from "node:path";
 import { and, asc, eq } from "drizzle-orm";
 import { container, updateEvent, updateRequest, type Db } from "@/lib/db";
@@ -50,8 +51,17 @@ export function claimNext(db: Db, now = new Date()): Req | null {
 }
 
 
+const ERROR_OUTCOMES = new Set(["failed", "backup_failed", "rolled_back", "rollback_unhealthy"]);
+
+/** One step of a request in the log: pull, backup, recreation, health check. */
+export function step(db: Db, req: Req, name: string, result: string, ok = true) {
+  logEvent(db, ok ? "info" : "error", "atualizacao", `${req.kind} #${req.id} ${req.host}/${req.container} · ${name}: ${result}`);
+}
+
 export function finish(db: Db, id: number, fields: Partial<Req>) {
   db.update(updateRequest).set({ status: "done", finishedAt: new Date(), ...fields, detail: fields.detail?.slice(0, 300) ?? null }).where(eq(updateRequest.id, id)).run();
+  const r = db.select().from(updateRequest).where(eq(updateRequest.id, id)).get();
+  if (r) logEvent(db, ERROR_OUTCOMES.has(fields.outcome ?? "") ? "error" : "info", "atualizacao", `${r.kind} #${r.id} ${r.host}/${r.container} · ${fields.outcome ?? "terminou"}`, fields.detail ?? undefined);
 }
 
 export async function healthy(host: Host, unit: Unit, s: Settings): Promise<boolean> {
@@ -105,6 +115,7 @@ export const unitOf = (r: Recovery, members: string[]): Unit => ({ dir: r.dir, f
 export async function recoverInterrupted(db: Db, hosts: HostLookup, s: Settings = DEFAULT_SETTINGS): Promise<number> {
   const stuck = db.select().from(updateRequest).where(eq(updateRequest.status, "running")).all();
   for (const req of stuck) {
+    logEvent(db, "warn", "atualizacao", `${req.kind} #${req.id} ${req.host}/${req.container} · interrompido; recuperando ao iniciar o runner`);
     const r = req.previous ? (JSON.parse(req.previous) as Partial<Recovery>) : null;
     if (!r?.dir) {
       finish(db, req.id, { outcome: "failed", detail: "interrupted" });
@@ -180,6 +191,7 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     await host.compose(unit.dir, unit.files, ["pull", ...services]);
     const changed: string[] = [];
     for (const b of before) if ((await host.imageId(newRef(b.ref))) !== b.imageId) changed.push(b.name);
+    step(db, req, "pull", changed.length ? `imagem nova de ${changed.join(", ")}` : "sem imagem nova");
     if (!changed.length) {
       await restoreFiles();
       return await done({ outcome: "no_update", detail: "O pull não trouxe imagem nova." });
@@ -198,19 +210,25 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
       await restoreFiles();
       for (const b of before) await host.tag(b.imageId, b.ref);
       await host.compose(unit.dir, unit.files, ["start", ...services]);
+      step(db, req, "backup", (e as Error).message, false);
       return await done({ outcome: "backup_failed", detail: (e as Error).message });
     }
     const backup = sources.length ? archive : null;
+    step(db, req, "backup", backup ? basename(backup) : "dispensado");
     if (backup) for (const old of archivesToPrune(await host.listFiles(s.backupDir), req.container)) await host.remove(join(s.backupDir, old));
 
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", ...services]);
     await recreateDependents(host, unit.dir, unit.files, unit.dependents);
+    step(db, req, "recriação", services.join(", "));
     const previous = JSON.stringify({ images: Object.fromEntries(before.map((b) => [b.name, b.imageId])), tag: fixed ? before[0].ref.split(":").pop() : null });
-    if (await healthy(host, unit, s)) return await done({ outcome: "updated", backup, previous, ...(noBackup ? { detail: "sem backup" } : {}) });
+    const up = await healthy(host, unit, s);
+    step(db, req, "health check", up ? "passou" : "falhou", up);
+    if (up) return await done({ outcome: "updated", backup, previous, ...(noBackup ? { detail: "sem backup" } : {}) });
 
     await restoreFiles();
     await rollback(host, recovery);
     const back = await healthy(host, unit, s);
+    step(db, req, "health check após rollback", back ? "passou" : "falhou", back);
     const name = backup ? basename(backup) : "sem backup";
     return await done(back
       ? { outcome: "rolled_back", backup, previous, detail: `A nova imagem falhou no health check; a versão anterior está rodando. Backup: ${name}` }
