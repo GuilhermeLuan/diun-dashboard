@@ -18,5 +18,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier, one round, over the commit that adds `proofs.md` after the last code commit (d1bd38d); it writes `verification.md`. No screens sub-agent: no criterion cites a capture.
 **Walked:** P2 Independent Test via `e2e/settings.spec.ts` (Playwright, signed in, fixture DB, `OLLAMA_BASE_URL` pointing at a closed port; run on :3101 because :3100 was held by another project's server): Pendentes → link "Configurações" → `/configuracoes` shows "Principal" and "Fallback"; choosing Ollama shows "Não foi possível listar os modelos de Ollama." and a text field; typing `qwen2.5:3b-instruct` and "Salvar" shows "Configuração salva."; reload keeps Ollama and the model; an empty model shows "Escolha um modelo.". Providers with a real model list were not walked (needs a running Ollama).
