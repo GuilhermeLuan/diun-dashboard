@@ -4,7 +4,7 @@ import { container, updateRequest, type Db } from "@/lib/db";
 import { LOCAL_HOST } from "@/lib/hosts";
 import { rollbackVerdict } from "@/lib/rollback";
 import { unitOf as knownUnit } from "@/lib/updates";
-import { BAK, DEFAULT_SETTINGS, filesPresent, finish, healthy, recreateDependents, rollback, unitOf, type Host, type HostLookup, type Recovery, type Req, type Settings, hostFrom } from "./executor";
+import { BAK, DEFAULT_SETTINGS, filesPresent, finish, healthy, step, recreateDependents, rollback, unitOf, type Host, type HostLookup, type Recovery, type Req, type Settings, hostFrom } from "./executor";
 import { editComposeTags, resolveUnit } from "./unit";
 
 /** What an update kept so it can be undone: the image id of each container and, for a fixed tag, the tag it ran. */
@@ -63,9 +63,12 @@ export async function processRollback(db: Db, host: Host, req: Req, s: Settings 
     for (const b of before) if (prev.images[b.name]) await host.tag(prev.images[b.name], refBack(b.ref));
     await host.compose(unit.dir, unit.files, ["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", ...unit.services]);
     await recreateDependents(host, unit.dir, unit.files, unit.dependents);
+    step(db, req, "recriação", unit.services.join(", "));
     const backupText = undone.backup ? `backup ${basename(undone.backup)}` : "sem backup";
     const target = req.targetVersion ?? prev.tag ?? "a versão anterior";
-    if (await healthy(host, unit, s)) return await done({ outcome: "reverted", detail: `Voltou para ${target}. Dados não restaurados; ${backupText}` });
+    const up = await healthy(host, unit, s);
+    step(db, req, "health check", up ? "passou" : "falhou", up);
+    if (up) return await done({ outcome: "reverted", detail: `Voltou para ${target}. Dados não restaurados; ${backupText}` });
     // not healthy: the unit stays as it is; moving it forward again over its data is worse than stopping for a human (Key decision 6)
     return await done({ outcome: "rollback_unhealthy", detail: `Voltou para ${target}, mas não passou no health check. Dados não restaurados; ${backupText}` });
   } catch (e) {
