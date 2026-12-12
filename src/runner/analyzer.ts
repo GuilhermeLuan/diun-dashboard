@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from "@/lib/db";
-import { buildBoard } from "@/lib/candidates";
+import { buildBoard, hostOf } from "@/lib/candidates";
 import { selectReleases, verifySecurity, verifyVerdict, type Release } from "@/lib/analysis";
 import { compareVersions, parseVersion } from "@/lib/versions";
 import { endpoint, headers, loadSlots, type Slot } from "@/lib/llm";
+import { logEvent, safeUrl } from "@/lib/logs";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -22,31 +23,63 @@ async function releasesOf(fetchFn: Fetch, repo: string): Promise<Release[]> {
 
 type Answer = { verdict?: unknown; excerpt?: unknown; summary?: unknown; security_excerpt?: unknown };
 
-async function askModel(fetchFn: Fetch, notes: string, slot: Slot): Promise<Answer> {
+/** A model call that failed, with what the log needs: the HTTP status and, for a reply that is not JSON, its first 300 characters (LOG-03). */
+class ModelError extends Error {
+  constructor(message: string, readonly status?: number, readonly excerpt?: string) { super(message); }
+}
+
+async function askModel(fetchFn: Fetch, notes: string, slot: Slot): Promise<{ answer: Answer; status: number }> {
   const res = await fetchFn(endpoint(slot.provider, "/chat/completions"), {
     method: "POST",
     headers: headers(slot.provider),
     body: JSON.stringify({ model: slot.model, response_format: { type: "json_object" }, messages: [{ role: "system", content: PROMPT }, { role: "user", content: notes }] }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`LLM ${res.status}`);
+  if (!res.ok) throw new ModelError(`LLM ${res.status}`, res.status);
   const body = (await res.json()) as { choices: { message: { content: string } }[] };
-  return JSON.parse(body.choices[0].message.content);
+  const content = body.choices[0].message.content;
+  try {
+    return { answer: JSON.parse(content), status: res.status };
+  } catch {
+    throw new ModelError("a resposta não é JSON", res.status, String(content).slice(0, 300));
+  }
 }
 
-/** Tries the slots in order; a slot that throws (network, timeout, HTTP, bad JSON) hands over to the next. A bad excerpt is not a throw, so it never reaches the fallback. */
-function asker(fetchFn: Fetch, slots: Slot[]) {
+const why = (e: unknown) => (e instanceof Error ? `${e.message}${e.cause instanceof Error ? ` (${e.cause.message})` : ""}` : String(e));
+
+/** Tries the slots in order; a slot that throws (network, timeout, HTTP, bad JSON) hands over to the next. A bad excerpt is not a throw, so it never reaches the fallback. Every call is logged. */
+function asker(db: Db, fetchFn: Fetch, slots: Slot[]) {
   let primaryDown = false; // per round: a down primary is not retried for every service, only when a fallback exists
-  return async (notes: string): Promise<{ answer: Answer; slot: Slot }> => {
-    if (!slots.length) throw new Error("LLM no slot");
+  let skipLogged = false;
+  return async (notes: string, ctx: string): Promise<{ answer: Answer; slot: Slot }> => {
+    if (!slots.length) {
+      logEvent(db, "error", "modelo", `${ctx} · nenhum provedor com credencial no .env`);
+      throw new Error("LLM no slot");
+    }
     let failure: unknown;
+    let failed: string | null = null;
     for (const [i, slot] of slots.entries()) {
       const hasNext = i < slots.length - 1;
-      if (i === 0 && hasNext && primaryDown) continue;
+      const name = `${slot.provider}/${slot.model}`;
+      if (i === 0 && hasNext && primaryDown) {
+        if (!skipLogged) logEvent(db, "warn", "modelo", "principal pulado nesta rodada: falhou antes e há fallback", name);
+        skipLogged = true;
+        continue;
+      }
+      const t0 = Date.now();
+      const where = `endereço: ${safeUrl(endpoint(slot.provider, "/chat/completions"))}`;
       try {
-        return { answer: await askModel(fetchFn, notes, slot), slot };
+        const { answer, status } = await askModel(fetchFn, notes, slot);
+        const ms = Date.now() - t0;
+        logEvent(db, "info", "modelo", `${ctx} · ${name} respondeu em ${ms} ms`, `${where}\nstatus: ${status}\nduração: ${ms} ms`);
+        if (failed) logEvent(db, "warn", "modelo", `${ctx} · ${failed}; ${name} assumiu`);
+        return { answer, slot };
       } catch (e) {
         failure = e;
+        const ms = Date.now() - t0;
+        const m = e as ModelError;
+        failed = `${name} falhou: ${why(e)}`;
+        logEvent(db, "error", "modelo", `${ctx} · ${failed}`, [where, m.status ? `status: ${m.status}` : "", `duração: ${ms} ms`, m.excerpt ? `resposta: ${m.excerpt}` : ""].filter(Boolean).join("\n"));
         if (i === 0 && hasNext) primaryDown = true;
       }
     }
@@ -58,11 +91,12 @@ function asker(fetchFn: Fetch, slots: Slot[]) {
 export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date(), opts: { retryFailed?: boolean } = {}): Promise<number> {
   const board = buildBoard(db.select().from(container).all(), db.select().from(updateEvent).all(), [], db.select().from(updateRequest).all(), now);
   const existing = db.select().from(releaseAnalysis).all();
-  const ask = asker(fetchFn, loadSlots(db));
+  const ask = asker(db, fetchFn, loadSlots(db));
   let calls = 0;
   for (const row of [...board.pending, ...board.noticeOnly]) {
     const c = row.primary;
     const key = { notesRepo: c.notesRepo, fromVersion: c.version, toVersion: row.candidate.toVersion };
+    const ctx = `${hostOf(c)}/${c.name} ${c.version ?? "?"}→${row.candidate.toVersion}`;
     const prior = existing.find((a) => a.notesRepo === key.notesRepo && a.fromVersion === key.fromVersion && a.toVersion === key.toVersion);
     // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
     // no_range is retried too: it costs one GitHub call and no model call, and the release may appear later
@@ -75,7 +109,10 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     else if (!versionKnown) result = { verdict: "unknown", reason: "no_range" };
     else {
       try {
-        const all = await releasesOf(fetchFn, c.notesRepo);
+        const all = await releasesOf(fetchFn, c.notesRepo).catch((e) => {
+          logEvent(db, "error", "github", `${ctx} · busca das releases de ${c.notesRepo} falhou: ${why(e)}`);
+          throw e;
+        });
         const picked = selectReleases(all, c.version!, row.candidate.toVersion);
         const newerPre = all.some((r) => r.prerelease && !r.draft && compareVersions(r.tag_name, c.version!) > 0);
         if (!picked.length && newerPre) result = { verdict: "unknown", reason: "prerelease_only", releases: "[]" };
@@ -84,7 +121,7 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
         else {
           const notes = picked.map((r) => `## ${r.tag_name}\n${r.body ?? ""}`).join("\n\n");
           calls++;
-          const { answer, slot } = await ask(notes);
+          const { answer, slot } = await ask(notes, ctx);
           result = { ...verifyVerdict(answer, notes), ...verifySecurity(answer, notes), releases: JSON.stringify(picked.map((r) => r.tag_name)), model: slot.model };
         }
       } catch {
@@ -93,6 +130,9 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     }
     // a failed re-read of an analysis that exists keeps it: it was only asked again for the security mark
     if (reread && result.reason === "fetch_failed") continue;
+    if (!result.model && result.reason !== "fetch_failed") logEvent(db, "info", "analise", `${ctx} · analisado sem chamar o modelo`, `motivo: ${result.reason ?? "mesma versão do app"}`);
+    const level = result.reason === "fetch_failed" ? "error" : result.reason === "unverified_excerpt" ? "warn" : "info";
+    logEvent(db, level, "analise", `${ctx} · ${result.verdict}${result.reason ? ` (${result.reason})` : ""}`);
     const values = { ...key, verdict: "unknown", reason: null, excerpt: null, summary: null, security: null, securityExcerpt: null, releases: null, model: null, ...result, analysedAt: now };
     if (prior) db.update(releaseAnalysis).set(values).where(eq(releaseAnalysis.id, prior.id)).run();
     else db.insert(releaseAnalysis).values(values).run();

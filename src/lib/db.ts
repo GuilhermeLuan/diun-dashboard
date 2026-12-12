@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { LOCAL_HOST } from "./hosts";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /** A machine the runner acts on: `init01` through its socket, the others over SSH (AD-010). */
 export const host = sqliteTable("host", {
@@ -103,6 +103,16 @@ export const dismissal = sqliteTable("dismissal", {
 /** Small key/value flags shared by web and runner (e.g. inventory_requested_at). */
 export const setting = sqliteTable("setting", { key: text("key").primaryKey(), value: text("value").notNull() });
 
+/** What the runner did and why a step failed, newest first on the Logs tab; pruned after 14 days. */
+export const appLog = sqliteTable("app_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  level: text("level").notNull(),
+  area: text("area").notNull(),
+  message: text("message").notNull(),
+  detail: text("detail"),
+}, (t) => [index("app_log_at").on(t.at)]);
+
 const CONTAINER_DDL = `
 CREATE TABLE IF NOT EXISTS container (
   host TEXT NOT NULL DEFAULT 'init01', name TEXT NOT NULL, image TEXT NOT NULL, repo TEXT NOT NULL, tag TEXT NOT NULL, tag_kind TEXT NOT NULL,
@@ -130,6 +140,9 @@ CREATE TABLE IF NOT EXISTS dismissal (
   unit_key TEXT NOT NULL, to_version TEXT NOT NULL, dismissed_by TEXT NOT NULL, dismissed_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS dismissal_unit_version ON dismissal(unit_key, to_version);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, level TEXT NOT NULL, area TEXT NOT NULL, message TEXT NOT NULL, detail TEXT);
+CREATE INDEX IF NOT EXISTS app_log_at ON app_log(at);
 `;
 
 const tableExists = (sqlite: Database.Database, t: string) => !!sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
