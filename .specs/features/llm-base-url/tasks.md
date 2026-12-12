@@ -10,7 +10,7 @@
 
 - [x] **S1** O analyzer percorre os slots (principal, fallback, padrão DeepSeek) - LLM-01..09, LLM-19
   Where: `src/lib/llm.ts` (`Provider`, `Slot`, `providerReady`, `endpoint`, `headers`, `loadSlots`), `src/runner/analyzer.ts`, `tests/unit/llm.test.ts`, `tests/unit/analyzer.test.ts`
-- [ ] **S2** Ler, listar modelos e salvar a configuração, com auth - LLM-10..17
+- [x] **S2** Ler, listar modelos e salvar a configuração, com auth - LLM-10..17
   Where: `src/lib/llm.ts` (`settingsView`, `saveSettings`, `listModels`), `src/app/api/settings/llm/route.ts`, `src/app/api/settings/llm/models/route.ts`, `tests/unit/llm.test.ts`, `tests/unit/llm-routes.test.ts`
 - [ ] **S3** Aba "Configurações", textos "O modelo" e docs - LLM-18
   Where: `src/app/(app)/configuracoes/page.tsx`, `src/components/llm-settings.tsx`, `src/components/page-title.tsx`, `src/components/service-row.tsx`, `.env.example`, `README.md`, `tests/unit/llm-copy.test.ts`

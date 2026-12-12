@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { releaseAnalysis, setting, updateEvent, type Db } from "@/lib/db";
 import { analyzePending, type Fetch } from "@/runner/analyzer";
+import { listModels, loadSlots, saveSettings, settingsView } from "@/lib/llm";
 import { addContainer, tempDb } from "../helpers/db";
 
 const now = new Date("2026-12-12T15:00:00Z");
@@ -163,5 +164,73 @@ describe("LLM slots", () => {
     await analyzePending(s.db, s.fn, now);
     expect(s.calls).toEqual([]);
     expect(rows(s.db).map((r) => r.reason)).toEqual(["fetch_failed", "fetch_failed"]);
+  });
+});
+
+describe("LLM settings", () => {
+  const saveBody = (primary: object, fallback: object | null = null) => ({ primary, fallback });
+
+  test("LLM-10 shows what is saved, or DeepSeek with DEEPSEEK_MODEL and no fallback when nothing is", () => {
+    const db = tempDb();
+    process.env.DEEPSEEK_MODEL = "deepseek-chat";
+    expect(settingsView(db)).toMatchObject({ primary: { provider: "deepseek", model: "deepseek-chat" }, fallback: null });
+    save(db, "llm_primary", "ollama", "qwen2.5:3b-instruct");
+    save(db, "llm_fallback", "deepseek", "deepseek-chat");
+    expect(settingsView(db)).toMatchObject({ primary: { provider: "ollama", model: "qwen2.5:3b-instruct", ready: true }, fallback: { provider: "deepseek", model: "deepseek-chat" } });
+  });
+
+  test("LLM-11 offers only the providers with a credential, and flags a saved slot that lost its own", () => {
+    const db = tempDb();
+    expect(settingsView(db).providers).toEqual(["ollama", "deepseek"]);
+    delete process.env.OLLAMA_BASE_URL;
+    expect(settingsView(db).providers).toEqual(["deepseek"]);
+    process.env.DEEPSEEK_API_KEY = "";
+    expect(settingsView(db).providers).toEqual([]);
+    save(db, "llm_primary", "ollama", "qwen");
+    expect(settingsView(db).primary).toMatchObject({ provider: "ollama", model: "qwen", ready: false });
+  });
+
+  test("LLM-12 lists the ids of GET /models of each provider, with the key only for DeepSeek", async () => {
+    const asked: [string, Record<string, string>][] = [];
+    const fn: Fetch = async (url, init) => {
+      asked.push([String(url), init?.headers as Record<string, string>]);
+      return Response.json({ object: "list", data: [{ id: "a:1" }, { id: "b:2" }] });
+    };
+    expect(await listModels(fn, "ollama")).toEqual(["a:1", "b:2"]);
+    expect(await listModels(fn, "deepseek")).toEqual(["a:1", "b:2"]);
+    expect(asked[0][0]).toBe(`${OLLAMA}/models`);
+    expect("Authorization" in asked[0][1]).toBe(false);
+    expect(asked[1]).toEqual(["https://api.deepseek.com/models", expect.objectContaining({ Authorization: "Bearer sk-test" })]);
+  });
+
+  test("LLM-12 fails when the provider does not answer 2xx", async () => {
+    await expect(listModels(async () => new Response("{}", { status: 500 }), "ollama")).rejects.toThrow();
+  });
+
+  test("LLM-14 saves both slots, replaces them, and removes the fallback on null", () => {
+    const db = tempDb();
+    expect(saveSettings(db, saveBody({ provider: "ollama", model: " qwen " }, { provider: "ollama", model: "llama3" }))).toEqual({ ok: true, message: "Configuração salva." });
+    expect(settingsView(db)).toMatchObject({ primary: { provider: "ollama", model: "qwen" }, fallback: { provider: "ollama", model: "llama3" } });
+    saveSettings(db, saveBody({ provider: "deepseek", model: "deepseek-chat" }));
+    expect(settingsView(db)).toMatchObject({ primary: { provider: "deepseek", model: "deepseek-chat" }, fallback: null });
+    expect(loadSlots(db)).toEqual([{ provider: "deepseek", model: "deepseek-chat" }]);
+  });
+
+  test("LLM-16 never puts the DeepSeek key in what the screen reads", () => {
+    const db = tempDb();
+    saveSettings(db, saveBody({ provider: "deepseek", model: "m" }));
+    expect(JSON.stringify(settingsView(db))).not.toContain("sk-test");
+  });
+
+  test("LLM-17 refuses a slot without a model and writes nothing", () => {
+    const db = tempDb();
+    for (const model of ["", "   ", undefined, "x".repeat(201)]) {
+      const r = saveSettings(db, saveBody({ provider: "ollama", model: "ok" }, { provider: "deepseek", model }));
+      expect(r.ok).toBe(false);
+    }
+    expect(saveSettings(db, saveBody({ provider: "ollama", model: "" }))).toEqual({ ok: false, message: "Escolha um modelo." });
+    expect(saveSettings(db, { primary: { provider: "nope", model: "x" }, fallback: null }).ok).toBe(false);
+    expect(saveSettings(db, null).ok).toBe(false);
+    expect(db.select().from(setting).all()).toEqual([]);
   });
 });
