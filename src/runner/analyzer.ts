@@ -3,6 +3,7 @@ import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from 
 import { buildBoard } from "@/lib/candidates";
 import { selectReleases, verifySecurity, verifyVerdict, type Release } from "@/lib/analysis";
 import { compareVersions, parseVersion } from "@/lib/versions";
+import { endpoint, headers, loadSlots, type Slot } from "@/lib/llm";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -19,24 +20,45 @@ async function releasesOf(fetchFn: Fetch, repo: string): Promise<Release[]> {
   return (await res.json()) as Release[];
 }
 
-async function askModel(fetchFn: Fetch, notes: string): Promise<{ verdict?: unknown; excerpt?: unknown; summary?: unknown; security_excerpt?: unknown }> {
-  const res = await fetchFn("https://api.deepseek.com/chat/completions", {
+type Answer = { verdict?: unknown; excerpt?: unknown; summary?: unknown; security_excerpt?: unknown };
+
+async function askModel(fetchFn: Fetch, notes: string, slot: Slot): Promise<Answer> {
+  const res = await fetchFn(endpoint(slot.provider, "/chat/completions"), {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY ?? ""}` },
-    body: JSON.stringify({ model: model(), response_format: { type: "json_object" }, messages: [{ role: "system", content: PROMPT }, { role: "user", content: notes }] }),
+    headers: headers(slot.provider),
+    body: JSON.stringify({ model: slot.model, response_format: { type: "json_object" }, messages: [{ role: "system", content: PROMPT }, { role: "user", content: notes }] }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
+  if (!res.ok) throw new Error(`LLM ${res.status}`);
   const body = (await res.json()) as { choices: { message: { content: string } }[] };
   return JSON.parse(body.choices[0].message.content);
 }
 
-const model = () => process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
+/** Tries the slots in order; a slot that throws (network, timeout, HTTP, bad JSON) hands over to the next. A bad excerpt is not a throw, so it never reaches the fallback. */
+function asker(fetchFn: Fetch, slots: Slot[]) {
+  let primaryDown = false; // per round: a down primary is not retried for every service, only when a fallback exists
+  return async (notes: string): Promise<{ answer: Answer; slot: Slot }> => {
+    if (!slots.length) throw new Error("LLM no slot");
+    let failure: unknown;
+    for (const [i, slot] of slots.entries()) {
+      const hasNext = i < slots.length - 1;
+      if (i === 0 && hasNext && primaryDown) continue;
+      try {
+        return { answer: await askModel(fetchFn, notes, slot), slot };
+      } catch (e) {
+        failure = e;
+        if (i === 0 && hasNext) primaryDown = true;
+      }
+    }
+    throw failure;
+  };
+}
 
 /** Analyses every pending candidate's range once; `fetch_failed` rows are retried only with `retryFailed` (AD-003). */
 export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new Date(), opts: { retryFailed?: boolean } = {}): Promise<number> {
   const board = buildBoard(db.select().from(container).all(), db.select().from(updateEvent).all(), [], db.select().from(updateRequest).all(), now);
   const existing = db.select().from(releaseAnalysis).all();
+  const ask = asker(fetchFn, loadSlots(db));
   let calls = 0;
   for (const row of [...board.pending, ...board.noticeOnly]) {
     const c = row.primary;
@@ -62,8 +84,8 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
         else {
           const notes = picked.map((r) => `## ${r.tag_name}\n${r.body ?? ""}`).join("\n\n");
           calls++;
-          const answer = await askModel(fetchFn, notes);
-          result = { ...verifyVerdict(answer, notes), ...verifySecurity(answer, notes), releases: JSON.stringify(picked.map((r) => r.tag_name)), model: model() };
+          const { answer, slot } = await ask(notes);
+          result = { ...verifyVerdict(answer, notes), ...verifySecurity(answer, notes), releases: JSON.stringify(picked.map((r) => r.tag_name)), model: slot.model };
         }
       } catch {
         result = { verdict: "unknown", reason: "fetch_failed" };
