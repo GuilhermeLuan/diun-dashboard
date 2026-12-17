@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26.15.1
           cache: npm
       # fails on a moderate or worse advisory in any dependency, dev ones included: they build the image
       - run: npm audit --audit-level=moderate
