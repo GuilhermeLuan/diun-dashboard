@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Provider, SettingsView } from "@/lib/llm";
 import { Button } from "@/components/ui";
 
-const NAMES: Record<Provider, string> = { ollama: "Ollama", deepseek: "DeepSeek" };
+const NAMES: Record<Provider, string> = { ollama: "Ollama", deepseek: "DeepSeek", opencode: "OpenCode Go" };
 const field = "rounded-md border border-line bg-surface px-3 py-2 text-[13px]";
 
 type SlotState = { provider: Provider | ""; model: string; ready: boolean };

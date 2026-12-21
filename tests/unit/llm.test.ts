@@ -7,7 +7,7 @@ import { addContainer, tempDb } from "../helpers/db";
 const now = new Date("2026-12-12T15:00:00Z");
 const NOTES = "BREAKING: DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME. Update your .env before upgrading.";
 const OLLAMA = "http://ollama.test:11434/v1";
-const KEYS = ["OLLAMA_BASE_URL", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL"] as const;
+const KEYS = ["OLLAMA_BASE_URL", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL", "OPENCODE_API_KEY"] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -15,6 +15,7 @@ beforeEach(() => {
   process.env.OLLAMA_BASE_URL = OLLAMA;
   process.env.DEEPSEEK_API_KEY = "sk-test";
   delete process.env.DEEPSEEK_MODEL;
+  delete process.env.OPENCODE_API_KEY;
 });
 afterEach(() => {
   for (const k of KEYS) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
@@ -88,6 +89,17 @@ describe("LLM slots", () => {
     await analyzePending(s.db, s.fn, now);
     expect(s.to(OLLAMA).every((c) => !("Authorization" in c.headers))).toBe(true);
     expect(s.to("https://api.deepseek.com").every((c) => c.headers.Authorization === "Bearer sk-test")).toBe(true);
+  });
+
+  test("OpenCode Go gets its own key, a new session per analysis and the saved model", async () => {
+    process.env.OPENCODE_API_KEY = "oc-test";
+    const s = setup(() => "ok");
+    save(s.db, "llm_primary", "opencode", "deepseek-v4.1-flash");
+    await analyzePending(s.db, s.fn, now);
+    expect(s.calls.map((c) => [c.url, c.model, c.headers.Authorization])).toEqual(Array(2).fill(["https://opencode.ai/inference/go/openai/v1/chat/completions", "deepseek-v4.1-flash", "Bearer oc-test"]));
+    const sessions = s.calls.map((c) => c.headers["x-opencode-session"]);
+    expect(sessions.every(Boolean)).toBe(true);
+    expect(new Set(sessions).size).toBe(2);
   });
 
   for (const failure of ["network", "timeout", "http", "notjson"] as const) {
@@ -201,6 +213,14 @@ describe("LLM settings", () => {
     expect(asked[0][0]).toBe(`${OLLAMA}/models`);
     expect("Authorization" in asked[0][1]).toBe(false);
     expect(asked[1]).toEqual(["https://api.deepseek.com/models", expect.objectContaining({ Authorization: "Bearer sk-test" })]);
+  });
+
+  test("OpenCode Go is offered with its key and lists only the chat-completions models", async () => {
+    expect(settingsView(tempDb()).providers).not.toContain("opencode");
+    process.env.OPENCODE_API_KEY = "oc-test";
+    expect(settingsView(tempDb()).providers).toContain("opencode");
+    const fn: Fetch = async () => Response.json({ data: [{ id: "deepseek-v4.1-flash", api: { "chat-completions": {} } }, { id: "gpt-6-luna", api: { responses: {} } }] });
+    expect(await listModels(fn, "opencode")).toEqual(["deepseek-v4.1-flash"]);
   });
 
   test("LLM-12 fails when the provider does not answer 2xx", async () => {

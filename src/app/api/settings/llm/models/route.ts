@@ -8,6 +8,6 @@ export async function GET(req: Request) {
   try {
     return Response.json({ models: await listModels(fetch, provider) });
   } catch {
-    return Response.json({ error: "models_unavailable", message: `Não foi possível listar os modelos de ${provider === "ollama" ? "Ollama" : "DeepSeek"}.` }, { status: 502 });
+    return Response.json({ error: "models_unavailable", message: `Não foi possível listar os modelos de ${{ ollama: "Ollama", deepseek: "DeepSeek", opencode: "OpenCode Go" }[provider]}.` }, { status: 502 });
   }
 }

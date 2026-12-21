@@ -1,23 +1,30 @@
 import { eq } from "drizzle-orm";
 import { setting, type Db } from "@/lib/db";
 
-export type Provider = "ollama" | "deepseek";
+export type Provider = "ollama" | "deepseek" | "opencode";
 export type Slot = { provider: Provider; model: string };
 
-export const PROVIDERS: Provider[] = ["ollama", "deepseek"];
+export const PROVIDERS: Provider[] = ["ollama", "deepseek", "opencode"];
 const DEEPSEEK_URL = "https://api.deepseek.com";
+const OPENCODE_URL = "https://opencode.ai/inference/go/openai/v1";
 
-export const providerReady = (p: Provider): boolean => !!(p === "ollama" ? process.env.OLLAMA_BASE_URL : process.env.DEEPSEEK_API_KEY);
+export const providerReady = (p: Provider): boolean => !!{ ollama: process.env.OLLAMA_BASE_URL, deepseek: process.env.DEEPSEEK_API_KEY, opencode: process.env.OPENCODE_API_KEY }[p];
 
-/** The DeepSeek address is a constant, so its key can never be sent to another host (N3). */
+/** The DeepSeek and OpenCode Go addresses are constants, so their keys can never be sent to another host (N3). */
 export function endpoint(p: Provider, path: "/chat/completions" | "/models"): string {
-  const base = p === "deepseek" ? DEEPSEEK_URL : (process.env.OLLAMA_BASE_URL ?? "").replace(/\/$/, "");
+  const base = { ollama: (process.env.OLLAMA_BASE_URL ?? "").replace(/\/$/, ""), deepseek: DEEPSEEK_URL, opencode: OPENCODE_URL }[p];
   return base + path;
 }
 
 export function headers(p: Provider): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (p === "deepseek" && process.env.DEEPSEEK_API_KEY) h.Authorization = `Bearer ${process.env.DEEPSEEK_API_KEY}`;
+  if (p === "opencode") {
+    h.Authorization = `Bearer ${process.env.OPENCODE_API_KEY}`;
+    // Go answers 400 without a session id per conversation and asks clients to name themselves; each analysis is its own conversation
+    h["x-opencode-session"] = crypto.randomUUID();
+    h["User-Agent"] = "diun-dashboard/1.0";
+  }
   return h;
 }
 
@@ -89,6 +96,7 @@ export function saveSettings(db: Db, body: unknown): { ok: true; message: string
 export async function listModels(fetchFn: (url: string, init?: RequestInit) => Promise<Response>, p: Provider): Promise<string[]> {
   const res = await fetchFn(endpoint(p, "/models"), { headers: headers(p), signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`LLM ${res.status}`);
-  const body = (await res.json()) as { data: { id: string }[] };
-  return body.data.map((m) => m.id);
+  const body = (await res.json()) as { data: { id: string; api?: object }[] };
+  // OpenCode Go also lists models that only speak other protocols; the analyzer only speaks chat completions
+  return body.data.filter((m) => !m.api || "chat-completions" in m.api).map((m) => m.id);
 }
