@@ -1,6 +1,6 @@
 # Diun Dashboard
 
-Dashboard for the Docker apps on init01. Diun announces new images, a model (a local Ollama or DeepSeek) reads the release notes between the installed and the new version and marks breaking changes, and you update from the browser. The mark never blocks an update: a breaking or unknown verdict only asks for one more confirmation.
+Dashboard for the Docker apps on init01. Diun announces new images, a model (a local Ollama, DeepSeek or OpenCode Go) reads the release notes between the installed and the new version and marks breaking changes, and you update from the browser. The mark never blocks an update: a breaking or unknown verdict only asks for one more confirmation.
 
 Two containers come from one image:
 
@@ -28,6 +28,7 @@ The first start creates the only account from `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 Credentials stay in `.env`; the primary and the fallback model are chosen on the **Configurações** tab. Without a saved choice, DeepSeek (`DEEPSEEK_MODEL`, default `deepseek-chat`) is the only model.
 
 - `DEEPSEEK_API_KEY` enables DeepSeek. `OLLAMA_BASE_URL` (e.g. `http://192.168.x.x:11434/v1`) enables Ollama; the runner runs in Docker, so use the GPU machine's IP or `host.docker.internal`, and start Ollama with `OLLAMA_HOST=0.0.0.0` (port 11434).
+- `OPENCODE_API_KEY` enables OpenCode Go (e.g. `deepseek-v4.1-flash`). Choose it on the tab: having the key alone does not change the default. Only its chat-completions models are listed. Go is [meant for coding agents](https://opencode.ai/docs/console/go/#where-can-i-use-it) and monitors traffic, so keep a fallback configured.
 - If the primary fails (network, the 60 s timeout, an HTTP error, a reply that is not JSON), the same notes go to the fallback, and the rest of that analysis round skips the primary. The next round tries it again. If both fail the analysis is stored as `fetch_failed`.
 - Ollama truncates silently at 4096 tokens of context by default and the OpenAI-compatible API cannot raise it per request: start it with `OLLAMA_CONTEXT_LENGTH=8192` (or 16384), since notes for up to 20 releases go past 4096.
 - Use an instruct variant (`qwen2.5:3b-instruct`, `qwen3:4b-instruct`). Qwen3 with thinking on returns `<think>…` before the JSON and breaks the parse.

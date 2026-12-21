@@ -7,7 +7,7 @@ import { addContainer, tempDb } from "../helpers/db";
 
 const now = new Date("2026-12-12T15:00:00Z");
 const NOTES = "BREAKING: DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME. Update your .env before upgrading.";
-const KEYS = ["OLLAMA_BASE_URL", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL", "GITHUB_TOKEN"] as const;
+const KEYS = ["OLLAMA_BASE_URL", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL", "OPENCODE_API_KEY", "GITHUB_TOKEN"] as const;
 const saved: Record<string, string | undefined> = {};
 const printed: string[] = [];
 
@@ -147,12 +147,13 @@ describe("log events", () => {
 
   test("C14 never stores, prints or lists a key, a token, the Ollama user or password, or a Bearer header", () => {
     process.env.DEEPSEEK_API_KEY = "sk-secret-123";
+    process.env.OPENCODE_API_KEY = "oc-secret-789";
     process.env.GITHUB_TOKEN = "ghp_tok456";
     process.env.OLLAMA_BASE_URL = "http://bob:hunter2@ollama.test:11434/v1";
     const db = tempDb();
-    logEvent(db, "error", "modelo", "falhou com sk-secret-123 e ghp_tok456", "Authorization: Bearer abc.def\nurl http://bob:hunter2@ollama.test");
+    logEvent(db, "error", "modelo", "falhou com sk-secret-123, oc-secret-789 e ghp_tok456", "Authorization: Bearer abc.def\nurl http://bob:hunter2@ollama.test");
     const text = JSON.stringify(db.select().from(appLog).all()) + printed.join("\n") + JSON.stringify(listLogs(db));
-    for (const secret of ["sk-secret-123", "ghp_tok456", "hunter2", "bob", "abc.def"]) expect(text).not.toContain(secret);
+    for (const secret of ["sk-secret-123", "oc-secret-789", "ghp_tok456", "hunter2", "bob", "abc.def"]) expect(text).not.toContain(secret);
     expect(text).toContain("***");
   });
 

@@ -15,7 +15,7 @@ export const setLogPrinter = (fn: (line: string) => void) => { printer = fn; };
 
 /** Values that must never reach a log: the env secrets and the user/password of the Ollama URL. */
 function secrets(): string[] {
-  const found = [process.env.DEEPSEEK_API_KEY, process.env.GITHUB_TOKEN];
+  const found = [process.env.DEEPSEEK_API_KEY, process.env.OPENCODE_API_KEY, process.env.GITHUB_TOKEN];
   try {
     const u = new URL(process.env.OLLAMA_BASE_URL ?? "");
     found.push(decodeURIComponent(u.username), decodeURIComponent(u.password));
