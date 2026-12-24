@@ -11,7 +11,7 @@ export function loadBoard(db: Db, now = new Date()) {
   const skipped = new Set(db.select().from(dismissal).all().map((d) => `${d.unitKey}\0${d.toVersion}`));
   const keep = (r: UnitRow) => !skipped.has(`${r.key}\0${r.candidate.toVersion}`);
   const board = { pending: built.pending.filter(keep), noticeOnly: built.noticeOnly.filter(keep) };
-  return { board, summary: summarize(board), header: headerLine(containers, requests, now), reanalyzing: reanalyzing(db) };
+  return { board, summary: summarize(board), header: headerLine(containers, now), reanalyzing: reanalyzing(db) };
 }
 
 /** Finished requests, newest first; a queued or running one lives on its dashboard row. */

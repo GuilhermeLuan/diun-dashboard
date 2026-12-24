@@ -21,11 +21,11 @@ export function UpdateSafe({ containers }: { containers: { container: string; ho
     router.refresh();
   }
   return (
-    <div className="ml-auto flex items-center gap-2">
-      {armed && !busy && <Button variant="ghost" onClick={() => setArmed(false)}>Cancelar</Button>}
+    <>
+      {armed && !busy && <Button variant="secondary" onClick={() => setArmed(false)}>Cancelar</Button>}
       <Button variant="primary" disabled={busy} onClick={() => (armed ? run() : setArmed(true))}>
         {busy ? "Enfileirando…" : armed ? `Confirmar ${n} ${n === 1 ? "atualização" : "atualizações"}` : `Atualizar ${n} ${n === 1 ? "segura" : "seguras"}`}
       </Button>
-    </div>
+    </>
   );
 }

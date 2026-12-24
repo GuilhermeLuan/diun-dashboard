@@ -1,63 +1,96 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import alert from "./icons/alert.svg";
+import arrow from "./icons/arrow.svg";
+import check from "./icons/check.svg";
+import help from "./icons/help.svg";
+import info from "./icons/info.svg";
+import loader from "./icons/loader.svg";
+import minus from "./icons/minus.svg";
+import shield from "./icons/shield.svg";
+import undo from "./icons/undo.svg";
+import x from "./icons/x.svg";
+import { sharedPrefix } from "@/lib/versions";
 
-export type Tone = "safe" | "breaking" | "unknown" | "info" | "danger" | "security";
-const TONES: Record<Tone, string> = {
-  safe: "bg-safe-bg text-safe",
-  breaking: "bg-breaking-bg text-breaking",
-  unknown: "bg-unknown-bg text-unknown",
-  info: "bg-info-bg text-info",
-  danger: "bg-danger-bg text-danger",
-  security: "bg-security-bg text-security",
-};
-const DOTS: Record<Tone, string> = { safe: "bg-safe", breaking: "bg-breaking", unknown: "bg-unknown", info: "bg-info", danger: "bg-danger", security: "bg-security" };
+/** A static icon at its own size. */
+export function Icon({ icon, className = "" }: { icon: { src: string; width: number; height: number }; className?: string }) {
+  return <img src={icon.src} width={icon.width} height={icon.height} alt="" className={`shrink-0 ${className}`} />;
+}
 
-export function Badge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+const STATES = {
+  failed: ["text-danger", x],
+  reverted: ["text-danger", undo],
+  breaking: ["text-review", alert],
+  unknown: ["text-muted", help],
+  neutral: ["text-muted", minus],
+  info: ["text-muted", info],
+  progress: ["text-progress", loader],
+  ready: ["text-ready", check],
+  security: ["text-security", shield],
+} as const;
+
+export type Tone = keyof typeof STATES;
+
+/** A state, as its icon and word. */
+export function State({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const [color, icon] = STATES[tone];
   return (
-    <span data-testid="badge" className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-[3px] text-xs font-medium ${TONES[tone]}`}>
-      {tone === "security" ? <Shield /> : <span className={`size-1.5 rounded-full ${DOTS[tone]}`} />}
+    <span data-testid="badge" className={`inline-flex w-fit items-center gap-1.5 text-[13px] leading-[18px] font-medium whitespace-nowrap ${color}`}>
+      <Icon icon={icon} />
       {children}
     </span>
   );
 }
 
-function Shield() {
+/** `from → to`, with the part the two share left muted. */
+export function Version({ from, to, className = "" }: { from: string; to: string; className?: string }) {
+  const same = sharedPrefix(from, to);
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className={`flex flex-wrap items-center gap-2 font-mono text-[13px] leading-[18px] tracking-[-0.01em] [overflow-wrap:anywhere] ${className}`}>
+      <span className="text-muted">{from}</span>
+      <Icon icon={arrow} />
+      <span className="font-medium">{same && <span className="text-muted">{same}</span>}{to.slice(same.length)}</span>
+    </span>
   );
 }
 
-export type Variant = "primary" | "secondary" | "warning" | "ghost";
+export type Variant = "primary" | "secondary" | "warning";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-primary text-white",
-  secondary: "bg-surface text-ink border border-line",
-  warning: "bg-breaking text-white",
-  ghost: "text-muted",
+  primary: "bg-ink text-white",
+  secondary: "border border-line bg-surface text-ink",
+  warning: "bg-review text-white",
 };
 
 export function Button({ variant = "primary", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
     <button
       {...props}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap disabled:cursor-not-allowed ${variant !== "ghost" ? "disabled:opacity-50" : ""} ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-45 ${VARIANTS[variant]} ${className}`}
     />
   );
 }
 
-export function Logo({ size = 24 }: { size?: number }) {
+export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" stroke="#2F6FEB" strokeWidth="2" strokeLinejoin="round" />
-      <path d="m3 8 9 5 9-5M12 13v8" stroke="#2F6FEB" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-[30px] leading-9 font-semibold tracking-[-0.02em]">{title}</h1>
+        {subtitle && <p className="text-[15px] leading-[22px] text-muted">{subtitle}</p>}
+      </div>
+      {children}
+    </div>
   );
 }
 
-export function Arrow() {
+/** A titled list on the page ground. */
+export function Group({ title, note, action, testId, children }: { title: string; note?: ReactNode; action?: ReactNode; testId?: string; children: ReactNode }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
-      <path d="M5 12h14M13 6l6 6-6 6" stroke="#9A9EA6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <section data-testid={testId} className="flex flex-col gap-3">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
+        <h2 className="text-[15px] leading-5 font-semibold">{title}</h2>
+        {note !== undefined && <span className="text-[13px] leading-[18px] text-muted">{note}</span>}
+        {action && <div className="flex w-full flex-wrap items-center gap-2 *:max-md:grow md:ml-auto md:w-auto">{action}</div>}
+      </div>
+      <div className="flex flex-col rounded-xl bg-surface">{children}</div>
+    </section>
   );
 }

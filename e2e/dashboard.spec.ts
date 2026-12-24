@@ -10,18 +10,25 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("C13 non-updatable containers are listed under só aviso without a button", async ({ page }) => {
-  const notice = page.locator("section", { hasText: "Só aviso" });
-  await expect(notice.getByText("banco de dados ou build local — sem botão")).toBeVisible();
+  const notice = page.getByTestId("group-aviso");
+  await expect(notice.getByText("banco de dados ou build local, sem botão")).toBeVisible();
   await expect(row(page, "planilha-db")).toBeVisible();
-  // no update action: the chevron opens its notes, and the two links ignore or re-read
+  // no update action: the chevron opens its notes, and the menu ignores or re-reads
   await expect(row(page, "planilha-db").getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(0);
-  const pending = page.locator("section", { hasText: "ordenado por dias de atraso" });
-  await expect(pending.locator("[data-testid=service-row]")).toHaveCount(8);
-  await expect(pending.locator("[data-testid=service-row]").first()).toHaveAttribute("data-container", "gluetun");
 });
 
-test("C14 header shows inventory age and updates today", async ({ page }) => {
-  await expect(page.getByTestId("header-line")).toHaveText(/^Inventário atualizado há 12 min · \d+ atualizações hoje$/);
+test("each pending row is listed under what it needs", async ({ page }) => {
+  const names = (group: string) => page.getByTestId(group).locator("[data-testid=service-row]").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-container")));
+  await expect(page.getByRole("heading", { name: "8 atualizações pendentes" })).toBeVisible();
+  const [first, immich, gluetun] = await names("group-voce");
+  expect([first, gluetun]).toEqual(["qbittorrent", "gluetun"]);
+  expect(immich).toMatch(/^immich_/);
+  expect(await names("group-prontas")).toEqual(["sonarr", "traefik", "radarr"]);
+  expect(await names("group-andamento")).toEqual(["streamystats-nextjs-app-1", "uptime-kuma"]);
+});
+
+test("C14 header shows the inventory age", async ({ page }) => {
+  await expect(page.getByTestId("header-line")).toHaveText("Inventário lido há 12 min");
 });
 
 test("C15 empty state reads tudo em dia", async ({ page }) => {
@@ -35,17 +42,15 @@ test("C16 phone width stacks rows without horizontal scroll", async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await noHorizontalScroll(page);
-  const stats = page.locator("[data-testid^=stat-]");
-  const [a, b, c] = [await stats.nth(0).boundingBox(), await stats.nth(1).boundingBox(), await stats.nth(2).boundingBox()];
-  expect(a!.y).toBe(b!.y);
-  expect(c!.y).toBeGreaterThan(a!.y);
   const sonarr = row(page, "sonarr");
   const title = await sonarr.getByText("Sonarr", { exact: true }).boundingBox();
   const button = await sonarr.getByRole("button", { name: "Atualizar", exact: true }).boundingBox();
   expect(button!.y).toBeGreaterThan(title!.y + title!.height);
-  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar e atualizar" }).click();
+  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar" }).click();
   const dialog = await page.getByRole("dialog").boundingBox();
-  expect(dialog).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
+  // a bottom sheet
+  expect(dialog).toMatchObject({ x: 0, width: 390 });
+  expect(dialog!.y + dialog!.height).toBeCloseTo(844, 0);
 });
 
 test("C26 safe update queues and shows atualizando", async ({ page }) => {
@@ -53,7 +58,7 @@ test("C26 safe update queues and shows atualizando", async ({ page }) => {
   await row(page, "sonarr").getByRole("button", { name: "Atualizar" }).click();
   expect((await posted).status()).toBe(202);
   await expect(row(page, "sonarr").getByTestId("badge")).toHaveText("Atualizando");
-  await expect(row(page, "sonarr").getByRole("button", { name: "Atualizando…" })).toBeDisabled();
+  await expect(row(page, "sonarr").getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -99,7 +104,7 @@ test.describe("not safe", () => {
 });
 
 test("C44 breaking dialog requires the acknowledgement", async ({ page }) => {
-  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar e atualizar" }).click();
+  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading")).toHaveText("Atualizar Immich de v3.4.2 para v3.5.0?");
   await expect(dialog.getByText(/DB_HOSTNAME, DB_USERNAME/)).toBeVisible();
@@ -108,7 +113,7 @@ test("C44 breaking dialog requires the acknowledgement", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialog).toHaveCount(0);
   expect(fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all()).toEqual([]);
-  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar e atualizar" }).click();
+  await rowTitled(page, "Immich").getByRole("button", { name: "Revisar" }).click();
   await page.getByLabel("Li o trecho e já ajustei o que for preciso").check();
   const posted = page.waitForResponse((r) => r.url().endsWith("/api/updates") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Atualizar mesmo assim" }).click();
@@ -122,7 +127,7 @@ test("C44 breaking dialog requires the acknowledgement", async ({ page }) => {
 });
 
 test("C45 unknown verdict opens the dialog with the reason", async ({ page }) => {
-  await row(page, "gluetun").getByRole("button", { name: "Atualizar" }).click();
+  await row(page, "gluetun").getByRole("button", { name: "Revisar" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("badge")).toHaveText("Inconclusivo");
   await expect(dialog.getByText("Versão instalada desconhecida")).toBeVisible();
@@ -130,13 +135,13 @@ test("C45 unknown verdict opens the dialog with the reason", async ({ page }) =>
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   // not analysed yet
   await row(page, "uptime-kuma").getByRole("button", { name: "Atualizar" }).click();
-  await expect(dialog.getByTestId("badge")).toHaveText("Analisando…");
+  await expect(dialog.getByTestId("badge")).toHaveText("Analisando");
   await expect(dialog.getByText("Analisando as release notes…")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
 });
 
 test("C61 batch button queues every safe row", async ({ page }) => {
-  const pending = page.locator("section", { hasText: "ordenado por dias de atraso" });
+  const pending = page.getByTestId("group-prontas");
   await pending.getByRole("button", { name: "Atualizar 3 seguras" }).click();
   await pending.getByRole("button", { name: "Confirmar 3 atualizações" }).click();
   for (const name of ["sonarr", "traefik", "radarr"]) await expect(row(page, name).getByText("Atualizando", { exact: true })).toBeVisible();

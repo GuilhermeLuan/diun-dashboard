@@ -111,3 +111,12 @@ export function compareVersions(a: string, b: string): number {
   for (let i = 0; i < 4; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
   return 0;
 }
+
+/** The leading dot-segments `to` shares with `from`, dot included; the last segment of `to` is never part of it. */
+export function sharedPrefix(from: string, to: string): string {
+  const a = from.split(".");
+  const b = to.split(".");
+  let n = 0;
+  while (n < b.length - 1 && a[n] === b[n]) n++;
+  return b.slice(0, n).map((s) => `${s}.`).join("");
+}

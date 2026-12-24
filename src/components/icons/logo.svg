@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="logo">
+<path id="Vector" d="M12 2.25L21 7.3125L12 12.375L3 7.3125L12 2.25Z" fill="#93C5FD"/>
+<path id="Vector_2" d="M3 7.3125L12 12.375V21.75L3 16.6875V7.3125Z" fill="#3B82F6"/>
+<path id="Vector_3" d="M21 7.3125V16.6875L12 21.75V12.375L21 7.3125Z" fill="#1D4ED8"/>
+<path id="Vector_4" d="M12 19.5V14.25M9.375 16.6875L12 14.0625L14.625 16.6875" stroke-width="1.6875" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</svg>

@@ -39,7 +39,7 @@ Credentials stay in `.env`; the primary and the fallback model are chosen on the
 
 The **Logs** tab lists what the runner did, newest first (the last 200 events, or only the errors): each model call with its provider, model, address, status and duration, why a call failed (the first 300 characters of a reply that is not JSON), the GitHub release lookups, every step of an update or rollback, each inventory round and the hosts going offline or coming back. The same lines go to `docker compose logs runner`. Keys and tokens are taken out before anything is stored or printed, and events older than 14 days are deleted at the start of each inventory round.
 
-Each row has **Analisar de novo**, and the Pendentes list has **Reanalisar falhas** while a row shows "Análise falhou". The runner redoes one row per turn, between queued updates, and the new analysis replaces the old one even if it fails again.
+Each row has **Analisar de novo** in its "⋯" menu, and the Pendentes list has **Reanalisar falhas** while a row shows "Análise falhou". The runner redoes one row per turn, between queued updates, and the new analysis replaces the old one even if it fails again.
 
 ## Cutover from homelab-guardian
 

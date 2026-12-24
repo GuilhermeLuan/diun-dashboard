@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { E2E_ENV } from "./env";
 
 export async function signIn(page: Page) {
@@ -18,3 +18,10 @@ export async function noHorizontalScroll(page: Page) {
 
 // a multi-container unit's row is keyed by whichever member Diun noticed first, so find it by title
 export const rowTitled = (page: Page, title: string) => page.locator("[data-testid=service-row]", { has: page.getByText(title, { exact: true }) });
+
+/** Opens a row's "⋯" and returns one of its actions. */
+export async function action(row: Locator, name: string | RegExp) {
+  const more = row.getByRole("button", { name: /^Mais ações/ });
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return row.getByRole("button", { name, exact: typeof name === "string" });
+}
