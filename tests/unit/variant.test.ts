@@ -58,7 +58,7 @@ describe("tag variant in the runner", () => {
         { tag_name: "v3.4.2", body: "old", prerelease: false },
       ]);
     }
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ verdict: "safe", summary: "ok" }) } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ verdict: "safe", keyword: "notes", summary: "ok" }) } }] });
   };
 
   test("[rh] C35: the analyzer reads the range of a variant row without the variants", async () => {

@@ -27,7 +27,7 @@ function fakeFetch(opts: { github?: "ok" | "fail" | "timeout"; deepseek?: "fail"
     expect(sent.model).toBe("deepseek-chat");
     expect(sent.messages[1].content).toContain("## v3.5.0");
     expect(sent.messages[1].content).not.toContain("rc");
-    return Response.json({ choices: [{ message: { content: JSON.stringify(opts.answer ?? { verdict: "breaking", excerpt: "DB_HOSTNAME, DB_USERNAME, DB_PASSWORD and DB_DATABASE_NAME have been renamed to IMMICH_DB_*", summary: "Renomeie as variáveis DB_*." }) } }] });
+    return Response.json({ choices: [{ message: { content: JSON.stringify(opts.answer ?? { verdict: "breaking", keyword: "renamed", excerpt: "DB_HOSTNAME, DB_USERNAME, DB_PASSWORD and DB_DATABASE_NAME have been renamed to IMMICH_DB_*", summary: "Renomeie as variáveis DB_*." }) } }] });
   };
   return { fn, calls };
 }
@@ -115,5 +115,47 @@ describe("release analyzer, no new release", () => {
     const b = sonarr([{ tag_name: "v5.0.0.3041", prerelease: true }, { tag_name: "v4.0.20.3014", prerelease: false }]);
     expect(await analyzePending(b.db, b.fn, now)).toBe(0);
     expect(b.db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "unknown", reason: "prerelease_only" });
+  });
+});
+
+describe("analyzer guardrails (AD-015)", () => {
+  const run = async (releases: { tag_name: string; body: string }[], reply: object = {}) => {
+    const db = immich();
+    const sent: string[] = [];
+    const fn: Fetch = async (url, init) => {
+      if (String(url).includes("api.github.com")) return Response.json(releases.map((r) => ({ ...r, prerelease: false })));
+      sent.push(JSON.parse(String(init?.body)).messages[1].content);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ verdict: "safe", keyword: "Bug fixes", excerpt: "", summary: "ok" }) }, ...reply }] });
+    };
+    await analyzePending(db, fn, now);
+    return { row: db.select().from(releaseAnalysis).get()!, sent, db };
+  };
+  const old = { tag_name: "v3.4.2", body: "old" };
+
+  test("a new version without a release is unknown, asks no model and is retried", async () => {
+    const { row, sent, db } = await run([old]);
+    expect(row).toMatchObject({ verdict: "unknown", reason: "no_release" });
+    expect(sent).toEqual([]);
+    expect(await analyzePending(db, fakeFetch().fn, now, { retryFailed: true })).toBe(1);
+    expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "breaking" });
+  });
+
+  test("a target whose release is missing is not safe", async () => {
+    expect((await run([{ tag_name: "v3.4.9", body: "Bug fixes" }, old])).row).toMatchObject({ verdict: "unknown", reason: "incomplete_notes" });
+  });
+
+  test("the notes go between random markers", async () => {
+    const releases = [{ tag_name: "v3.5.0", body: "Bug fixes" }, old];
+    const [a, b] = [await run(releases), await run(releases)];
+    expect(a.row).toMatchObject({ verdict: "safe" });
+    expect(a.sent[0]).toMatch(/^<(notas-[0-9a-f-]{36})>\n[\s\S]*Bug fixes\n<\/\1>$/);
+    expect(a.sent[0]).not.toBe(b.sent[0]);
+  });
+
+  test("a cut or non-object answer is a failed call", async () => {
+    const releases = [{ tag_name: "v3.5.0", body: "Bug fixes" }, old];
+    expect((await run(releases, { finish_reason: "length" })).row.reason).toBe("fetch_failed");
+    expect((await run(releases, { message: { content: "null" } })).row.reason).toBe("fetch_failed");
+    expect((await run(releases, { finish_reason: "stop" })).row.verdict).toBe("safe");
   });
 });

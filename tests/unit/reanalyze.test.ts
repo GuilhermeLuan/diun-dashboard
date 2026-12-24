@@ -25,11 +25,11 @@ function world() {
   const fn: Fetch = async (url) => {
     if (String(url).includes("api.github.com")) {
       const repo = String(url).includes("immich") ? ["v3.5.0", "v3.4.2"] : ["v2.1.0", "v2.0.0"];
-      return Response.json(repo.map((tag_name, i) => ({ tag_name, body: i ? "old" : NOTES, prerelease: false })));
+      return Response.json(repo.map((tag_name, i) => ({ tag_name, body: i ? "old" : w.verdict === "breaking" ? NOTES : "Bug fixes.", prerelease: false })));
     }
     w.modelCalls++;
     if (w.down) return new Response("{}", { status: 503 });
-    const content = w.verdict === "breaking" ? { verdict: "breaking", excerpt: "DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME", summary: "x" } : { verdict: "safe", excerpt: "", summary: "ok" };
+    const content = w.verdict === "breaking" ? { verdict: "breaking", keyword: "renamed", excerpt: "DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME", summary: "x" } : { verdict: "safe", keyword: "Bug fixes", excerpt: "", summary: "ok" };
     return Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] });
   };
   return { w, fn };
