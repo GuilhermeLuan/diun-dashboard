@@ -39,7 +39,7 @@ function setup(behave: (url: string) => Behaviour) {
     if (b === "network") throw new TypeError("fetch failed");
     if (b === "timeout") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (b === "http") return new Response("{}", { status: 503 });
-    const content = b === "notjson" ? "<think>hmm</think>" : JSON.stringify({ verdict: "breaking", excerpt: b === "invented" ? "all data will be deleted" : "DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME", summary: "Renomeie." });
+    const content = b === "notjson" ? "<think>hmm</think>" : JSON.stringify({ verdict: "breaking", keyword: "renamed", excerpt: b === "invented" ? "all data will be deleted" : "DB_HOSTNAME has been renamed to IMMICH_DB_HOSTNAME", summary: "Renomeie." });
     return Response.json({ choices: [{ message: { content } }] });
   };
   const db = tempDb();

@@ -108,13 +108,13 @@ describe("security mark", () => {
 
   test("[rh] C5: stores the verdict and the security mark independently", async () => {
     const cases: [object, string, boolean][] = [
-      [{ verdict: "breaking", excerpt: BREAKING, security_excerpt: SECURITY }, "breaking", true],
-      [{ verdict: "safe", security_excerpt: SECURITY }, "safe", true],
-      [{ verdict: "safe" }, "safe", false],
+      [{ verdict: "breaking", keyword: "moved", excerpt: BREAKING, security_excerpt: SECURITY }, "breaking", true],
+      [{ verdict: "safe", keyword: "Fixes", security_excerpt: SECURITY }, "safe", true],
+      [{ verdict: "safe", keyword: "Fixes" }, "safe", false],
     ];
     for (const [answer, verdict, security] of cases) {
       const db = immich();
-      await analyzePending(db, fakeFetch({ summary: "s", ...answer }).fn, now);
+      await analyzePending(db, fakeFetch({ summary: "s", ...answer }, verdict === "safe" ? SECURITY : undefined).fn, now);
       expect(stored(db)).toMatchObject({ verdict, security });
     }
   });
