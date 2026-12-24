@@ -5,16 +5,12 @@ import { rollbackOffers } from "@/lib/rollback";
 import { unitOf } from "@/lib/updates";
 import { RollbackAction } from "@/components/rollback-action";
 import { HISTORY_LABELS } from "@/lib/analysis";
-import { formatWhen } from "@/lib/time";
+import { dayLabel, spClock } from "@/lib/time";
 import { titleFor } from "@/lib/candidates";
-import { Arrow, Badge, type Tone } from "@/components/ui";
-import { PageTitle } from "@/components/page-title";
-import { loadBoard, loadHistory } from "@/server/board";
+import { Group, PageHeader, State, Version, type Tone } from "@/components/ui";
+import { loadHistory } from "@/server/board";
 
-const TONE: Record<string, Tone> = { updated: "safe", reverted: "info", rolled_back: "danger", rollback_unhealthy: "danger", backup_failed: "danger", failed: "danger", no_update: "unknown", refused: "unknown" };
-
-// requested_by holds the account e-mail; the table shows its local part as a name
-const displayName = (email: string) => email.split("@")[0].replace(/^./, (c) => c.toUpperCase());
+const TONE: Record<string, Tone> = { updated: "ready", reverted: "ready", rolled_back: "reverted", rollback_unhealthy: "failed", backup_failed: "failed", failed: "failed", no_update: "neutral", refused: "neutral" };
 
 export default function HistoryPage() {
   const now = new Date();
@@ -30,41 +26,43 @@ export default function HistoryPage() {
     if (newest) return /^v/.test(r.fromVersion ?? "") ? newest : newest.replace(/^v/, "");
     return tag ?? "latest";
   };
-  const { summary } = loadBoard(db(), now);
-  const cols = "grid grid-cols-[100px_130px_170px_130px_120px_minmax(180px,1fr)_170px] items-center gap-4 px-6";
+  // newest first, so a day's rows are together
+  const days = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const label = dayLabel(r.requestedAt, now);
+    days.set(label, [...(days.get(label) ?? []), r]);
+  }
   return (
-    <main className="mx-auto flex max-w-[1120px] flex-col gap-6 px-4 pt-8 md:px-0">
-      <PageTitle tab="historico" pending={summary.pending} />
-      <section className="overflow-x-auto rounded-[14px] border border-line bg-surface">
-        <div className="min-w-[1120px]">
-          <div className={`${cols} border-b border-line bg-surface-muted py-2.5 text-xs font-medium text-muted`}>
-            <span>Quando</span><span>Serviço</span><span>Versão</span><span>Resultado</span><span>Pedido por</span><span>Detalhe</span><span>Ação</span>
-          </div>
-          {rows.map((r) => {
+    <main className="mx-auto flex max-w-[1232px] flex-col gap-6 px-4 py-6 md:gap-8 md:py-12">
+      <PageHeader title="Histórico" subtitle="O que foi pedido por aqui e como terminou." />
+      {!rows.length && <p className="rounded-xl bg-surface px-5 py-6 text-sm text-muted">Nada pedido ainda.</p>}
+      {[...days].map(([label, items]) => (
+        <Group key={label} title={label}>
+          {items.map((r) => {
             const c = byName.get(`${hostOf(r)}/${r.container}`);
             const outcome = r.outcome ?? "failed";
+            const offer = offers.get(r.id);
+            const base = r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "");
+            const detail = offer && offer !== "on" ? [r.detail, "Sem rollback: a imagem antiga foi removida do host."].filter(Boolean).join(" ") : base;
             return (
-              <div key={r.id} data-testid="history-row" className={`${cols} border-b border-line py-3.5 text-[13px] last:border-b-0`}>
-                <span>{formatWhen(r.requestedAt, now)}</span>
-                <span className="flex flex-col items-start gap-1">
-                  <span className="font-semibold">{c ? titleFor(c) : r.container}</span>
-                  {hostOf(r) !== LOCAL_HOST && <span data-testid="host-tag" className="whitespace-nowrap rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{hostOf(r)}</span>}
+              <div key={r.id} data-testid="history-row" className="history-row border-b border-line last:border-b-0">
+                <span className="justify-self-end font-mono text-[13px] tracking-[-0.01em] text-muted [grid-area:time] lg:justify-self-start">{spClock(r.requestedAt)}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-2 [grid-area:name]">
+                  <span className="text-[15px] leading-5 font-semibold">{c ? titleFor(c) : r.container}</span>
+                  {hostOf(r) !== LOCAL_HOST && <span data-testid="host-tag" className="rounded bg-selected px-1.5 text-xs font-medium whitespace-nowrap">{hostOf(r)}</span>}
                 </span>
-                <span className="flex items-center gap-1.5 font-mono">{r.fromVersion ?? "?"}<Arrow />{toVersion(r, c?.tag)}</span>
-                <span><Badge tone={TONE[outcome] ?? "unknown"}>{HISTORY_LABELS[outcome] ?? outcome}</Badge></span>
-                <span className="text-muted">{displayName(r.requestedBy)}</span>
+                <Version from={r.fromVersion ?? "?"} to={toVersion(r, c?.tag)} className="min-w-0 [grid-area:ver]" />
+                <span className="flex [grid-area:state]"><State tone={TONE[outcome] ?? "neutral"}>{HISTORY_LABELS[outcome] ?? outcome}</State></span>
                 {/* docker errors carry 64-char ids with no spaces: break anywhere, show 4 lines (a rollback detail names its backup file), the rest on hover */}
-                <span title={r.detail ?? undefined} className="line-clamp-4 text-muted [overflow-wrap:anywhere]">{r.detail ?? (r.backup ? `Backup ${r.backup.split("/").pop()}` : "")}</span>
-                <span data-testid="history-action">
-                  {offers.has(r.id) ? (
-                    <RollbackAction enabled={offers.get(r.id) === "on"} view={{ id: r.id, title: c ? titleFor(c) : r.container, from: toVersion(r, c?.tag), to: r.fromVersion ?? "?", backup: r.backup }} />
-                  ) : <span className="text-muted">—</span>}
+                <span title={detail || undefined} className="line-clamp-4 text-[13px] leading-[18px] text-muted [grid-area:detail] [overflow-wrap:anywhere]">{detail}</span>
+                <span data-testid="history-action" className="flex [grid-area:action] empty:hidden lg:justify-end lg:empty:block">
+                  {offer && <RollbackAction enabled={offer === "on"} view={{ id: r.id, title: c ? titleFor(c) : r.container, from: toVersion(r, c?.tag), to: r.fromVersion ?? "?", backup: r.backup }} />}
                 </span>
               </div>
             );
           })}
-        </div>
-      </section>
+        </Group>
+      ))}
     </main>
   );
 }

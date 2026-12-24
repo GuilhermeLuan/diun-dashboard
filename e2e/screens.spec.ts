@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { container, host, releaseAnalysis, updateEvent, updateRequest } from "../src/lib/db";
 import { E2E_ENV } from "./env";
 import { fixtureDb, resetFixture } from "./fixture";
@@ -25,17 +25,8 @@ function put(containers: C[], events: [string, string, number, string?][], analy
   return db;
 }
 
-/** The rows of the pending card without its header, as the capture draws them. */
-async function rows(page: Page): Promise<Locator> {
-  return page.locator("section", { hasText: "ordenado por dias de atraso" }).locator("> div:not(:first-child)");
-}
-async function shotRows(page: Page): Promise<Buffer> {
-  const items = await rows(page);
-  const first = (await items.first().boundingBox())!;
-  const last = (await items.last().boundingBox())!;
-  const section = (await page.locator("section", { hasText: "ordenado por dias de atraso" }).boundingBox())!;
-  return page.screenshot({ fullPage: true, clip: { x: section.x, y: first.y, width: section.width, height: last.y + last.height - first.y } });
-}
+/** The pending lists, as drawn. */
+const shotRows = (page: Page): Promise<Buffer> => page.locator("main").screenshot();
 async function stack(page: Page, name: string, shots: Buffer[]) {
   const html = `<body style="margin:0;background:#f7f7f8;width:1200px;padding:40px 0;display:flex;flex-direction:column;gap:32px;align-items:center">${shots.map((b) => `<img src="data:image/png;base64,${b.toString("base64")}" style="border:1px solid #e4e5e9;border-radius:14px;display:block"/>`).join("")}</body>`;
   await page.setContent(html);

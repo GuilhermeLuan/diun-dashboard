@@ -28,7 +28,7 @@ test("C4 pages redirect to login without a session", async ({ request, page }) =
 
 test("C5 signs in and lands on the dashboard", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("heading", { name: "Atualizações" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "8 atualizações pendentes" })).toBeVisible();
   expect((await page.context().cookies()).some((c) => c.name.includes("session_token"))).toBe(true);
 });
 

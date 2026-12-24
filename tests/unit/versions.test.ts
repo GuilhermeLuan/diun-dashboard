@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { compareVersions, notesRepoFor, parseVersion, resolveVersion, safeNotesRepo, splitImage, tagKind, updatability } from "@/lib/versions";
+import { compareVersions, notesRepoFor, parseVersion, resolveVersion, safeNotesRepo, splitImage, tagKind, updatability, sharedPrefix } from "@/lib/versions";
 
 describe("versions", () => {
   test("C9 resolves version in order", async () => {
@@ -74,4 +74,8 @@ test("C11 sanitises notes repo", () => {
   expect(notesRepoFor("ghcr.io/alexta69/metube", {}, {})).toBe("alexta69/metube");
   expect(notesRepoFor("ghcr.io/a/b/c", {}, {})).toBeNull();
   expect(notesRepoFor("ghcr.io/alexta69/metube", { "org.opencontainers.image.source": "https://github.com/x/y" }, {})).toBe("x/y");
+});
+
+test("sharedPrefix mutes the common segments and never the whole target", () => {
+  expect([sharedPrefix("5.1.2", "5.1.3"), sharedPrefix("v3.4.2", "v3.5.0"), sharedPrefix("5.26.2", "5.27.0"), sharedPrefix("2.0.1", "2"), sharedPrefix("e524bca", "latest"), sharedPrefix("1.2", "1.2")]).toEqual(["5.1.", "v3.", "5.", "", "", "1."]);
 });

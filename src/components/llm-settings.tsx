@@ -1,14 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Provider, SettingsView } from "@/lib/llm";
-import { Button } from "@/components/ui";
+import { Button, Icon } from "@/components/ui";
+import down from "./icons/select-down.svg";
 
 const NAMES: Record<Provider, string> = { ollama: "Ollama", deepseek: "DeepSeek", opencode: "OpenCode Go" };
-const field = "rounded-md border border-line bg-surface px-3 py-2 text-[13px]";
+const field = "h-10 w-full min-w-0 appearance-none rounded-lg border border-line-control bg-surface px-3 text-sm font-medium text-ink";
+const label = "flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] leading-[18px] font-medium";
+
+function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className="relative">
+      <select {...props} className={`${field} pr-9`} />
+      <Icon icon={down} className="pointer-events-none absolute top-3 right-3" />
+    </span>
+  );
+}
 
 type SlotState = { provider: Provider | ""; model: string; ready: boolean };
 
-function SlotForm({ title, state, providers, optional, onChange }: { title: string; state: SlotState; providers: Provider[]; optional?: boolean; onChange: (s: SlotState) => void }) {
+function SlotForm({ title, note, state, providers, optional, onChange }: { title: string; note: string; state: SlotState; providers: Provider[]; optional?: boolean; onChange: (s: SlotState) => void }) {
   const [models, setModels] = useState<string[] | null>(null);
   const [failed, setFailed] = useState("");
   const { provider } = state;
@@ -24,29 +35,34 @@ function SlotForm({ title, state, providers, optional, onChange }: { title: stri
     return () => { live = false; };
   }, [provider, state.ready]);
   return (
-    <section className="flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-6">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <label className="flex flex-col gap-1 text-[13px] text-muted">Provedor
-        <select aria-label={`Provedor ${title}`} className={field} value={provider} onChange={(e) => onChange({ provider: e.target.value as Provider | "", model: "", ready: true })}>
-          {optional && <option value="">Nenhum</option>}
-          {provider && !providers.includes(provider) && <option value={provider}>{NAMES[provider]} (sem credencial)</option>}
-          {providers.map((p) => <option key={p} value={p}>{NAMES[p]}</option>)}
-        </select>
-      </label>
-      {provider && !state.ready && <p className="text-xs text-breaking">{NAMES[provider]} está sem credencial no .env: o analisador pula este provedor.</p>}
-      {provider && (
-        <label className="flex flex-col gap-1 text-[13px] text-muted">Modelo
-          {models ? (
-            <select aria-label={`Modelo ${title}`} className={field} value={state.model} onChange={(e) => onChange({ ...state, model: e.target.value })}>
-              {!models.includes(state.model) && <option value={state.model}>{state.model || "Escolha um modelo"}</option>}
-              {models.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          ) : (
-            <input aria-label={`Modelo ${title}`} className={field} value={state.model} onChange={(e) => onChange({ ...state, model: e.target.value })} />
-          )}
+    <section className="flex flex-col gap-4 border-b border-line p-4 md:p-6">
+      <div>
+        <h2 className="text-[15px] leading-5 font-semibold">{title}</h2>
+        <p className="text-[13px] leading-[18px] text-muted">{note}</p>
+      </div>
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+        <label className={label}>Provedor
+          <Select aria-label={`Provedor ${title}`} value={provider} onChange={(e) => onChange({ provider: e.target.value as Provider | "", model: "", ready: true })}>
+            {optional && <option value="">Nenhum</option>}
+            {provider && !providers.includes(provider) && <option value={provider}>{NAMES[provider]} (sem credencial)</option>}
+            {providers.map((p) => <option key={p} value={p}>{NAMES[p]}</option>)}
+          </Select>
         </label>
-      )}
-      {failed && <p className="text-xs text-breaking">{failed}</p>}
+        {provider ? (
+          <label className={label}>Modelo
+            {models ? (
+              <Select aria-label={`Modelo ${title}`} value={state.model} onChange={(e) => onChange({ ...state, model: e.target.value })}>
+                {!models.includes(state.model) && <option value={state.model}>{state.model || "Escolha um modelo"}</option>}
+                {models.map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+            ) : (
+              <input aria-label={`Modelo ${title}`} className={field} value={state.model} onChange={(e) => onChange({ ...state, model: e.target.value })} />
+            )}
+          </label>
+        ) : <div className="flex-1" />}
+      </div>
+      {provider && !state.ready && <p className="text-[13px] text-review">{NAMES[provider]} está sem credencial no .env: o analisador pula este provedor.</p>}
+      {failed && <p className="text-[13px] text-review">{failed}</p>}
     </section>
   );
 }
@@ -61,12 +77,12 @@ export function LlmSettings({ initial }: { initial: SettingsView }) {
     setMessage({ text: ((await res.json()) as { message: string }).message, ok: res.ok });
   };
   return (
-    <div className="flex max-w-[560px] flex-col gap-4">
-      <SlotForm title="Principal" state={primary} providers={initial.providers} onChange={setPrimary} />
-      <SlotForm title="Fallback" state={fallback} providers={initial.providers} optional onChange={setFallback} />
-      <div className="flex items-center gap-3">
+    <div className="flex min-w-0 flex-1 flex-col self-start rounded-xl bg-surface max-lg:self-stretch">
+      <SlotForm title="Principal" note="Usado em toda análise." state={primary} providers={initial.providers} onChange={setPrimary} />
+      <SlotForm title="Fallback" note="Assume quando o principal falha." state={fallback} providers={initial.providers} optional onChange={setFallback} />
+      <div className="flex flex-wrap items-center justify-end gap-3 rounded-b-xl bg-subtle px-4 py-3 md:px-6">
+        {message && <span role="status" className={`text-[13px] ${message.ok ? "text-ready" : "text-danger"}`}>{message.text}</span>}
         <Button onClick={save}>Salvar</Button>
-        {message && <span role="status" className={`text-[13px] ${message.ok ? "text-safe" : "text-danger"}`}>{message.text}</span>}
       </div>
     </div>
   );

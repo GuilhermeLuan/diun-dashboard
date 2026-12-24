@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { container, updateRequest } from "../src/lib/db";
 import { E2E_ENV } from "./env";
 import { fixtureDb, resetFixture } from "./fixture";
-import { row } from "./helpers";
+import { action as menu, row } from "./helpers";
 
 const DAY = 86_400_000;
 const history = (page: Page, service: string) => page.getByTestId("history-row").filter({ hasText: service });
@@ -51,27 +51,27 @@ test("[rh] C15: only a unit's latest updated request that is ready, not undone a
 });
 
 test("[rh] C16: a request whose image is gone or not checked yet shows Rollback disabled with the reason", async ({ page }) => {
-  const gone = action(page, "Streamystats");
-  await expect(gone.getByRole("button", { name: "Rollback" })).toBeDisabled();
-  await expect(gone).toContainText("Imagem antiga removida do host");
+  const gone = history(page, "Streamystats");
+  await expect(action(page, "Streamystats").getByRole("button", { name: "Rollback" })).toBeDisabled();
+  await expect(gone).toContainText("a imagem antiga foi removida do host");
   fixtureDb().update(updateRequest).set({ rollbackReady: null }).where(eq(updateRequest.container, "streamystats-nextjs-app-1")).run();
   await page.reload();
   await expect(action(page, "Streamystats").getByRole("button", { name: "Rollback" })).toBeDisabled();
-  await expect(action(page, "Streamystats")).toContainText("Imagem antiga removida do host");
+  await expect(history(page, "Streamystats")).toContainText("a imagem antiga foi removida do host");
 });
 
-test("[rh] C17: an older, an already undone and a non-updated request show a dash", async ({ page }) => {
-  await expect(history(page, "Bookorbit").nth(1).getByTestId("history-action")).toHaveText("—");
-  await expect(history(page, "Uptime Kuma").filter({ hasText: "Atualizado" }).getByTestId("history-action")).toHaveText("—");
-  await expect(history(page, "Uptime Kuma").filter({ hasText: "Revertido" }).getByTestId("history-action")).toHaveText("—");
-  await expect(history(page, "Gluetun").getByTestId("history-action")).toHaveText("—");
+test("[rh] C17: an older, an already undone and a non-updated request offer nothing", async ({ page }) => {
+  await expect(history(page, "Bookorbit").nth(1).getByTestId("history-action")).toBeEmpty();
+  await expect(history(page, "Uptime Kuma").filter({ hasText: "Atualizado" }).getByTestId("history-action")).toBeEmpty();
+  await expect(history(page, "Uptime Kuma").filter({ hasText: "Revertido" }).getByTestId("history-action")).toBeEmpty();
+  await expect(history(page, "Gluetun").getByTestId("history-action")).toBeEmpty();
 });
 
 test("[rh] C18: Rollback opens the dialog, confirm waits for the box and Cancelar sends nothing", async ({ page }) => {
   await history(page, "Bookorbit").first().getByRole("button", { name: "Rollback" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading")).toHaveText("Voltar Bookorbit de v3.12.0 para v3.11.0?");
-  await expect(dialog).toContainText("Os dados dos volumes não são restaurados.");
+  await expect(dialog).toContainText("Os dados dos volumes não voltam");
   await expect(dialog).toContainText("bookorbit-20261206-111948.tar.gz");
   const confirm = dialog.getByRole("button", { name: "Voltar para v3.11.0" });
   await expect(confirm).toBeDisabled();
@@ -111,6 +111,6 @@ test("[rh] C19: confirming posts the rollback and lists the unit as Revertendo; 
   await expect(unit.getByTestId("badge")).toHaveText("Revertendo");
   await expect(unit).toContainText("v3.12.0");
   await expect(unit).toContainText("v3.11.0");
-  await expect(unit.getByRole("button", { name: "Ignorar versão" })).toBeDisabled();
+  await expect(await menu(unit, /^Ignorar/)).toBeDisabled();
   expect(fixtureDb().select().from(updateRequest).where(eq(updateRequest.kind, "rollback")).all().at(-1)).toMatchObject({ status: "queued", container: "bookorbit", targetVersion: "v3.11.0" });
 });

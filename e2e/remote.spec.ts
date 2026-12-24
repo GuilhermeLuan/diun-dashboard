@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { container, host, releaseAnalysis, updateEvent, updateRequest } from "../src/lib/db";
 import { E2E_ENV } from "./env";
 import { fixtureDb, resetFixture } from "./fixture";
+import { action } from "./helpers";
 
 const remote = (page: import("@playwright/test").Page) => page.locator('[data-testid=service-row][data-host="pc-console"]');
 
@@ -45,7 +46,9 @@ test("[rh] C42: a row of an offline host shows Offline, the text and disabled ac
   await expect(ml.getByTestId("badge")).toHaveText("Offline");
   await expect(ml).toContainText("pc-console não respondeu desde 11:42. Mostrando o último estado conhecido.");
   await expect(ml).toContainText("Indisponível: host offline");
-  for (const name of ["Atualizar", "Já atualizei", "Ignorar versão"]) await expect(ml.getByRole("button", { name, exact: true })).toBeDisabled();
+  await expect(ml.getByRole("button", { name: "Atualizar", exact: true })).toBeDisabled();
+  for (const name of ["Já atualizei", /^Ignorar/]) await expect(await action(ml, name)).toBeDisabled();
+  await page.keyboard.press("Escape");
   // the other host is not affected
   await expect(page.locator('[data-testid=service-row][data-container="sonarr"]').getByRole("button", { name: "Atualizar", exact: true })).toBeEnabled();
   // it can still be read: the panel opens with the last analysis

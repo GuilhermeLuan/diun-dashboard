@@ -22,7 +22,6 @@ test("C41 history lists newest requests first", async ({ page }) => {
     await expect(rows.nth(i)).toContainText(name);
     await expect(rows.nth(i)).toContainText(`${from}${to}`);
     await expect(rows.nth(i).getByTestId("badge")).toHaveText(label);
-    await expect(rows.nth(i)).toContainText("Guilherme");
   }
 
   // only the newest 100

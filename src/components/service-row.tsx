@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PanelView } from "@/lib/panel";
-import { Arrow, Badge, Button, type Tone, type Variant } from "./ui";
+import chevronDown from "./icons/chevron-down.svg";
+import chevronRight from "./icons/chevron-right.svg";
+import external from "./icons/external.svg";
+import alert from "./icons/alert.svg";
+import shield from "./icons/shield.svg";
+import { Ack, Meta, Modal, ModalActions } from "./modal";
+import { RowMenu } from "./row-menu";
+import { Button, Icon, State, Version, type Tone, type Variant } from "./ui";
 
 export type RowView = {
   container: string;
@@ -31,15 +38,21 @@ export type RowView = {
   /** its analysis was asked again and the runner has not finished */
   reanalyzing: boolean;
   panel: PanelView;
+  daysBehind: number;
 };
 
 const VERDICT: Record<RowView["verdict"], [Tone, string]> = {
-  safe: ["safe", "Seguro"],
+  safe: ["ready", "Seguro"],
   breaking: ["breaking", "Breaking change"],
   unknown: ["unknown", "Inconclusivo"],
-  analyzing: ["info", "Analisando…"],
+  analyzing: ["progress", "Analisando"],
 };
-const ATTENTION: Record<string, string> = { rolled_back: "Rollback feito", rollback_unhealthy: "Precisa de atenção", backup_failed: "Backup falhou", failed: "Falhou" };
+const ATTENTION: Record<string, [Tone, string]> = {
+  rolled_back: ["reverted", "Rollback feito"],
+  rollback_unhealthy: ["failed", "Precisa de atenção"],
+  backup_failed: ["failed", "Backup falhou"],
+  failed: ["failed", "Falhou"],
+};
 
 export function ServiceRow({ row }: { row: RowView }) {
   const router = useRouter();
@@ -122,102 +135,100 @@ export function ServiceRow({ row }: { row: RowView }) {
   const needsConfirm = row.verdict !== "safe";
   const onAction = () => (needsConfirm ? setDialog(true) : queue());
 
-  let badge: [Tone, string] = VERDICT[row.verdict];
-  let summary = row.summary;
-  let button: [Variant, string] = row.verdict === "breaking" ? ["warning", "Revisar e atualizar"] : row.verdict === "safe" ? ["primary", "Atualizar"] : ["secondary", "Atualizar"];
+  // a safe row says nothing: its section already does; a notice-only row only shows what changes a decision
+  const quiet = row.verdict === "safe" || (!row.actionable && row.verdict !== "breaking");
+  let state: [Tone, string] | null = quiet ? null : VERDICT[row.verdict];
+  let summary = row.verdict === "analyzing" && row.actionable ? "Lendo as release notes…" : row.summary;
+  let button: [Variant, string] | null = row.actionable ? ["secondary", row.verdict === "safe" || row.verdict === "analyzing" ? "Atualizar" : "Revisar"] : null;
   if (row.attention) {
-    badge = ["danger", ATTENTION[row.attention.outcome] ?? "Precisa de atenção"];
+    state = ATTENTION[row.attention.outcome] ?? ["failed", "Precisa de atenção"];
     summary = row.attention.detail ?? summary;
-    button = ["secondary", "Tentar de novo"];
+    if (button) button = ["secondary", "Tentar de novo"];
   }
   if (running) {
-    badge = ["info", "Atualizando"];
-    summary = "Atualizando: backup, recriação e health check em andamento…";
-    button = ["ghost", "Atualizando…"];
+    state = ["progress", "Atualizando"];
+    summary = "Backup, recriação e health check em andamento…";
+    button = null;
   }
   if (row.rollingBack) {
-    badge = ["info", "Revertendo"];
-    summary = "Revertendo: recriando o serviço e esperando o health check…";
+    state = ["progress", "Revertendo"];
+    summary = "Recriando o serviço e esperando o health check…";
+    button = null;
   }
   if (row.offline) {
-    badge = ["unknown", "Offline"];
-    button = ["secondary", "Atualizar"];
+    state = ["unknown", "Offline"];
+    if (button) button = ["secondary", "Atualizar"];
     summary = `${row.host} não respondeu desde ${row.offline}. Mostrando o último estado conhecido.`;
   }
   const blocked = !!running || !!row.offline || row.rollingBack;
   const toggle = (e: React.MouseEvent) => {
     // the buttons act on their own; only the chevron, a button too, opens the panel like the rest of the row
-    const hit = (e.target as HTMLElement).closest("button, a");
+    const hit = (e.target as HTMLElement).closest("button, a, dialog");
     if (hit && !hit.hasAttribute("data-chevron")) return;
     setOpen((o) => !o);
   };
   const panelId = `panel-${row.container}-${row.host}`;
 
   return (
-    <div className="border-b border-line last:border-b-0">
-    <div data-testid="service-row" data-container={row.container} data-host={row.host} onClick={toggle} className="flex cursor-pointer flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:gap-6 md:px-6 md:py-3">
-      <div className="flex items-center gap-2.5 md:w-[310px] md:shrink-0">
-        <button type="button" data-chevron data-testid="row-chevron" aria-expanded={open} aria-controls={panelId} aria-label={`Notas de ${row.title}`} className="text-muted">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden><path d={open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <div className="border-b border-line last:border-b-0 last:[&>[data-testid=notes-panel]]:rounded-b-xl">
+      <div data-testid="service-row" data-container={row.container} data-host={row.host} data-no-action={button ? undefined : true} onClick={toggle} className="service-row cursor-pointer">
+        <button type="button" data-chevron data-testid="row-chevron" aria-expanded={open} aria-controls={panelId} aria-label={`Notas de ${row.title}`} className="cursor-pointer justify-self-end [grid-area:chev] lg:justify-self-start">
+          <Icon icon={open ? chevronDown : chevronRight} />
         </button>
-        <div className="flex flex-col gap-1">
-          <span className="text-[15px] font-semibold">{row.title}</span>
-          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+        <div className="flex min-w-0 flex-col gap-0.5 [grid-area:name]">
+          <span className="text-[15px] leading-5 font-semibold">{row.title}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-[18px] text-muted [overflow-wrap:anywhere]">
             {row.subtitle}
-            {row.hostTag && <span data-testid="host-tag" className="whitespace-nowrap rounded bg-info-bg px-1.5 py-px text-[11px] font-medium text-info">{row.hostTag}</span>}
+            {row.hostTag && <span data-testid="host-tag" className="rounded bg-selected px-1.5 text-xs font-medium whitespace-nowrap text-ink">{row.hostTag}</span>}
           </span>
         </div>
-      </div>
-      <div className="flex items-center gap-2 font-mono text-[13px] md:w-[230px] md:shrink-0">
-        <span className="text-muted">{row.rollingBack ? row.from : row.from}</span>
-        <Arrow />
-        <span className="font-medium">{row.to}</span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge tone={badge[0]}>{badge[1]}</Badge>
-          {row.security && !row.offline && <Badge tone="security">Segurança</Badge>}
+        <Version from={row.from} to={row.to} className="min-w-0 [grid-area:ver]" />
+        <div className="flex min-w-0 flex-col gap-1 [grid-area:status]">
+          {(state || (row.security && !row.offline)) && (
+            <div className="flex flex-wrap gap-3">
+              {state && <State tone={state[0]}>{state[1]}</State>}
+              {row.security && !row.offline && <State tone="security">Segurança</State>}
+            </div>
+          )}
+          <p title={summary} className="line-clamp-3 text-[13px] leading-[18px] text-muted [overflow-wrap:anywhere]">{summary}</p>
+          {checking && <p role="status" className="text-[13px] leading-[18px] text-progress">Relendo os containers…</p>}
+          {row.offline && row.actionable && <p className="text-[13px] leading-[18px] text-muted">Indisponível: host offline</p>}
+          {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
         </div>
-        <p title={summary} className="line-clamp-3 text-[13px] text-muted [overflow-wrap:anywhere]">{summary}</p>
-        {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-      </div>
-      <div className="flex flex-wrap items-center gap-1 self-start md:w-[190px] md:shrink-0 md:flex-col md:items-stretch md:self-auto">
-        {row.actionable && !row.rollingBack && (
-          <Button variant={button[0]} disabled={blocked} onClick={onAction}>
-            {button[1]}
-          </Button>
+        <span className="text-right text-[13px] leading-[18px] font-medium whitespace-nowrap [grid-area:days] max-lg:-mr-5">{row.daysBehind} {row.daysBehind === 1 ? "dia" : "dias"}</span>
+        {button && (
+          <div className="flex [grid-area:action] lg:justify-end">
+            <Button variant={button[0]} disabled={blocked} onClick={onAction} className="w-full lg:w-auto">{button[1]}</Button>
+          </div>
         )}
-        {row.offline && <span className="text-[11px] text-muted">Indisponível: host offline</span>}
-        <div className="flex md:justify-center">
-          <Button variant="ghost" className="px-2 py-1 text-xs" disabled={row.reanalyzing} onClick={reanalyze} title="Ler as release notes de novo com o modelo">
-            {row.reanalyzing ? "Analisando…" : "Analisar de novo"}
-          </Button>
-        </div>
-        <div className="flex gap-1 md:justify-center">
-          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked || checking} onClick={recheck} title="Atualizei fora do dashboard: reler os containers agora">
-            {checking ? "Verificando…" : "Já atualizei"}
-          </Button>
-          <Button variant="ghost" className={`px-2 py-1 text-xs ${row.offline ? "opacity-50" : ""}`} disabled={blocked} onClick={dismiss} title="Esconder esta versão até sair uma mais nova">
-            Ignorar versão
-          </Button>
+        <div className="row-more justify-self-end [grid-area:more]">
+          <RowMenu
+            title={row.title}
+            items={[
+              { icon: "refresh", label: row.reanalyzing ? "Analisando…" : "Analisar de novo", note: "Lê as release notes outra vez", disabled: row.reanalyzing, run: reanalyze },
+              { icon: "check", label: checking ? "Verificando…" : "Já atualizei", note: "Relê os containers agora", disabled: blocked || checking, run: recheck },
+              { icon: "hide", label: `Ignorar ${row.to}`, note: "Volta quando sair versão nova", disabled: blocked, run: dismiss },
+            ]}
+          />
         </div>
       </div>
-      {dialog && <div onClick={(e) => e.stopPropagation()}><ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} /></div>}
-    </div>
-    {open && <NotesPanel id={panelId} row={row} />}
+      {dialog && <ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} />}
+      {open && <NotesPanel id={panelId} row={row} />}
     </div>
   );
 }
 
+const NOTES_LINK = "font-medium underline underline-offset-2 [overflow-wrap:anywhere]";
+
 function Cite({ tone, title, text }: { tone: "security" | "breaking"; title: string; text: string }) {
-  const c = tone === "security" ? ["bg-security-bg", "bg-security", "text-security"] : ["bg-breaking-bg", "bg-breaking", "text-breaking"];
+  const security = tone === "security";
   return (
-    <div data-testid={`cite-${tone}`} className={`flex overflow-hidden rounded-md ${c[0]}`}>
-      <span className={`w-[3px] shrink-0 ${c[1]}`} />
-      <div className="flex flex-col gap-1.5 px-3.5 py-3">
-        <span className={`text-xs font-medium ${c[2]}`}>{title}</span>
-        <p className="font-mono text-xs leading-[18px] [overflow-wrap:anywhere]">“{text}”</p>
-      </div>
+    <div data-testid={`cite-${tone}`} className={`flex flex-col gap-2 rounded-lg px-4 py-3 ${security ? "bg-security/10" : "bg-review-bg"}`}>
+      <span className={`flex items-center gap-1.5 text-[13px] leading-[18px] font-medium ${security ? "text-security" : "text-review"}`}>
+        <Icon icon={security ? shield : alert} />
+        {title}
+      </span>
+      <p className="font-mono text-[13px] leading-[18px] tracking-[-0.01em] [overflow-wrap:anywhere]">“{text}”</p>
     </div>
   );
 }
@@ -226,25 +237,25 @@ function Cite({ tone, title, text }: { tone: "security" | "breaking"; title: str
 function NotesPanel({ id, row }: { id: string; row: RowView }) {
   const p = row.panel;
   return (
-    <div id={id} data-testid="notes-panel" onClick={(e) => e.stopPropagation()} className="mx-4 mb-4 flex flex-col gap-4 rounded-[10px] border border-line bg-bg p-4 md:ml-[74px] md:mr-6 md:flex-row md:gap-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="text-xs font-medium text-muted">Resumo da análise</span>
-        <p className={`text-[13px] leading-5 ${p.muted ? "text-muted" : ""}`}>{p.text}</p>
-        {p.securityExcerpt && <Cite tone="security" title={`Correção de segurança · ${row.to} · release notes`} text={p.securityExcerpt} />}
-        {p.breakingExcerpt && <Cite tone="breaking" title={`Trecho de ${row.to} · release notes`} text={p.breakingExcerpt} />}
+    <div id={id} data-testid="notes-panel" className="flex flex-col gap-6 bg-subtle px-4 pt-5 pb-6 lg:flex-row lg:gap-12 lg:pr-6 lg:pl-[52px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <p className={`text-[15px] leading-[22px] ${p.muted ? "text-muted" : ""}`}>{p.text}</p>
+        {p.securityExcerpt && <Cite tone="security" title={`Correção de segurança em ${row.to}`} text={p.securityExcerpt} />}
+        {p.breakingExcerpt && <Cite tone="breaking" title={`Trecho de ${row.to}`} text={p.breakingExcerpt} />}
       </div>
-      <div className="flex flex-col gap-2.5 md:w-[300px] md:shrink-0">
-        <span className="text-xs font-medium text-muted">Releases lidas</span>
-        {p.releases.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {p.releases.map((r) => <span key={r} className="rounded-full border border-line bg-surface px-2 py-[3px] font-mono text-xs">{r}</span>)}
-          </div>
-        ) : <span className="text-[13px] text-muted">nenhuma</span>}
+      <div className="flex flex-col gap-4 text-[13px] leading-[18px] lg:w-[300px] lg:shrink-0">
+        <div className="flex flex-col gap-1">
+          <span className="font-medium text-muted">Releases lidas</span>
+          <span className={p.releases.length ? "font-mono tracking-[-0.01em]" : "text-muted"}>{p.releases.join(", ") || "nenhuma"}</span>
+        </div>
         {p.notesUrl && (
-          <>
-            <span className="text-xs font-medium text-muted">Notas completas</span>
-            <a href={p.notesUrl} target="_blank" rel="noreferrer" className="text-[13px] font-medium text-primary [overflow-wrap:anywhere]">{p.notesUrl.replace("https://", "")} ↗</a>
-          </>
+          <div className="flex flex-col items-start gap-1">
+            <span className="font-medium text-muted">Notas completas</span>
+            <a href={p.notesUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1">
+              <span className={NOTES_LINK}>{p.notesUrl.replace("https://github.com/", "")}</span>
+              <Icon icon={external} />
+            </a>
+          </div>
         )}
       </div>
     </div>
@@ -253,49 +264,36 @@ function NotesPanel({ id, row }: { id: string; row: RowView }) {
 
 function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: () => void; onConfirm: () => void }) {
   const [ack, setAck] = useState(false);
-  const [tone, label] = VERDICT[row.verdict];
   const breaking = row.verdict === "breaking";
-  const meta: [string, React.ReactNode][] = [
-    ["Releases lidas", row.releases.length ? row.releases.slice().reverse().join(" · ") : "nenhuma"],
+  const id = `t-${row.container}-${row.host}`;
+  const meta: [string, React.ReactNode, string?][] = [
+    ["Releases lidas", row.releases.length ? <span className="font-mono tracking-[-0.01em]">{row.releases.slice().reverse().join(", ")}</span> : "nenhuma", "max-md:hidden"],
     ["Antes de atualizar", "backup de volumes (máx. 2 GB)"],
     ["Se falhar", `volta para ${row.from} e restaura o compose`],
   ];
-  if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="text-primary">{row.notesUrl.replace("https://", "")} ↗</a>]);
+  if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="font-medium [overflow-wrap:anywhere]">{row.notesUrl.replace("https://", "")}</a>]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0d0f]/45 md:items-start md:p-4 md:pt-[200px]">
-      <div role="dialog" aria-modal="true" aria-labelledby={`t-${row.container}`} className="flex h-full w-full flex-col gap-5 overflow-y-auto bg-surface p-7 shadow-[0_16px_48px_rgba(0,0,0,0.18)] md:h-auto md:max-w-[560px] md:rounded-[14px]">
-        <div className="flex flex-col gap-2.5">
-          <Badge tone={tone}>{label}</Badge>
-          <h2 id={`t-${row.container}`} className="text-xl font-semibold">Atualizar {row.title} de {row.from} para {row.to}?</h2>
-          <p className="text-sm text-muted">
-            {breaking ? "O modelo encontrou uma breaking change nas release notes. Leia o trecho abaixo antes de continuar." : "O modelo não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
-          </p>
-        </div>
-        {breaking && row.excerpt ? (
-          <div className="flex flex-col gap-2 rounded-lg border-l-[3px] border-breaking bg-breaking-bg px-4 py-3.5">
-            <span className="text-xs font-medium text-breaking">Trecho de {row.to} · release notes</span>
-            <p className="font-mono text-[13px]">“{row.excerpt}”</p>
-          </div>
-        ) : (
-          <div className="rounded-lg border-l-[3px] border-unknown bg-unknown-bg px-4 py-3.5 text-[13px] font-medium">{row.reasonText ?? "Analisando as release notes…"}</div>
-        )}
-        <dl className="flex flex-col gap-1.5 text-[13px]">
-          {meta.map(([k, v]) => (
-            <div key={k} className="flex gap-3">
-              <dt className="w-[150px] shrink-0 text-muted">{k}</dt>
-              <dd className="font-medium">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <label className="flex items-center gap-2.5 text-[13px] font-medium">
-          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="size-[18px] accent-breaking" />
-          Li o trecho e já ajustei o que for preciso
-        </label>
-        <div className="mt-auto flex justify-end gap-2 md:mt-0">
-          <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
-          <Button variant="warning" disabled={!ack} onClick={onConfirm}>Atualizar mesmo assim</Button>
-        </div>
+    <Modal labelledBy={id} onClose={onCancel}>
+      <div className="flex flex-col gap-2">
+        <h2 id={id} className="text-xl leading-[26px] font-semibold tracking-[-0.01em]">Atualizar {row.title} de {row.from} para {row.to}?</h2>
+        <p className="text-[15px] leading-[22px] text-muted">
+          {breaking ? "O modelo encontrou uma breaking change. Leia o trecho antes de continuar." : "O modelo não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
+        </p>
       </div>
-    </div>
+      {breaking && row.excerpt ? (
+        <Cite tone="breaking" title={`Trecho de ${row.to}`} text={row.excerpt} />
+      ) : (
+        <div className="flex flex-col gap-2 rounded-lg bg-subtle px-4 py-3">
+          <State tone={VERDICT[row.verdict][0]}>{VERDICT[row.verdict][1]}</State>
+          <p className="text-[13px] leading-[18px]">{row.reasonText ?? "Analisando as release notes…"}</p>
+        </div>
+      )}
+      <Meta items={meta} />
+      <Ack checked={ack} onChange={setAck}>Li o trecho e já ajustei o que for preciso</Ack>
+      <ModalActions>
+        <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
+        <Button variant="warning" disabled={!ack} onClick={onConfirm}>Atualizar mesmo assim</Button>
+      </ModalActions>
+    </Modal>
   );
 }
