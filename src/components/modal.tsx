@@ -13,9 +13,9 @@ export function Modal({ labelledBy, onClose, children }: { labelledBy: string; o
       ref={ref}
       aria-labelledby={labelledBy}
       onClose={onClose}
-      className="fixed mx-0 mt-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-surface text-ink shadow-popover backdrop:bg-ink/45 md:m-auto md:w-[560px] md:rounded-2xl"
+      className="fixed mx-0 mt-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-surface text-ink shadow-popover backdrop:bg-ink/50 md:m-auto md:w-[560px] md:rounded-2xl"
     >
-      <div className="flex flex-col gap-4 p-5 md:p-8">
+      <div className="flex flex-col gap-5 p-5 pb-8 md:p-8 md:pb-6">
         <span aria-hidden className="h-1 w-9 self-center rounded-full bg-line md:hidden" />
         {children}
       </div>
@@ -38,7 +38,7 @@ export function Meta({ items }: { items: [string, ReactNode, string?][] }) {
 
 export function Ack({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
+    <label className="flex cursor-pointer items-center gap-3 text-sm font-medium max-md:min-h-11">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-5 shrink-0 accent-ink" />
       {children}
     </label>

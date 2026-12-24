@@ -30,7 +30,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
           {events.map((e) => (
             <div key={e.id} data-testid="log-row" className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-[13px] leading-[18px] last:border-b-0 md:flex-nowrap md:px-5">
               <span className="w-[76px] shrink-0 font-mono tracking-[-0.01em] text-muted">{clock(e.at)}</span>
-              <span className="w-[72px] shrink-0"><State tone={TONE[e.level as Level] ?? "info"}>{e.level}</State></span>
+              <span className="flex w-[72px] shrink-0"><State tone={TONE[e.level as Level] ?? "info"}>{e.level}</State></span>
               <span className="w-[92px] shrink-0 text-muted">{e.area}</span>
               <div className="flex w-full min-w-0 flex-col gap-1 md:w-auto md:flex-1">
                 <span className="font-medium [overflow-wrap:anywhere]">{e.message}</span>

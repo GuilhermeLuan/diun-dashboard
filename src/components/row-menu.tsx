@@ -34,7 +34,7 @@ export function RowMenu({ title, items }: { title: string; items: MenuItem[] }) 
 
   return (
     <div ref={root} className="relative" onClick={(e) => e.stopPropagation()}>
-      <button type="button" aria-expanded={open} aria-controls={id} aria-label={`Mais ações de ${title}`} onClick={() => setOpen((o) => !o)} className={`flex size-9 cursor-pointer items-center justify-center rounded-lg ${open ? "bg-selected" : ""}`}>
+      <button type="button" aria-expanded={open} aria-controls={id} aria-label={`Mais ações de ${title}`} onClick={() => setOpen((o) => !o)} className={`flex size-11 lg:size-9 cursor-pointer items-center justify-center rounded-lg ${open ? "bg-selected" : ""}`}>
         <Icon icon={more} />
       </button>
       {open && (

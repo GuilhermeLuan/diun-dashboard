@@ -52,7 +52,7 @@ export default function HistoryPage() {
                   {hostOf(r) !== LOCAL_HOST && <span data-testid="host-tag" className="rounded bg-selected px-1.5 text-xs font-medium whitespace-nowrap">{hostOf(r)}</span>}
                 </span>
                 <Version from={r.fromVersion ?? "?"} to={toVersion(r, c?.tag)} className="min-w-0 [grid-area:ver]" />
-                <span className="[grid-area:state]"><State tone={TONE[outcome] ?? "neutral"}>{HISTORY_LABELS[outcome] ?? outcome}</State></span>
+                <span className="flex [grid-area:state]"><State tone={TONE[outcome] ?? "neutral"}>{HISTORY_LABELS[outcome] ?? outcome}</State></span>
                 {/* docker errors carry 64-char ids with no spaces: break anywhere, show 4 lines (a rollback detail names its backup file), the rest on hover */}
                 <span title={detail || undefined} className="line-clamp-4 text-[13px] leading-[18px] text-muted [grid-area:detail] [overflow-wrap:anywhere]">{detail}</span>
                 <span data-testid="history-action" className="flex [grid-area:action] empty:hidden lg:justify-end lg:empty:block">

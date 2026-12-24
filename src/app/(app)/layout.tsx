@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen">
       <header className="flex flex-wrap items-center gap-x-8 border-b border-line bg-surface px-4 md:px-8">
-        <div className="flex h-14 flex-1 items-center gap-2 md:flex-none">
+        <div className="flex h-14 flex-1 md:h-[55px] items-center gap-2 md:flex-none">
           <Icon icon={logo} />
           <span className="text-[15px] font-semibold">Diun Dashboard</span>
         </div>

@@ -38,7 +38,7 @@ export function LoginForm() {
       <div className="flex flex-col gap-4">
         <label className={label}>
           E-mail
-          <input name="email" type="email" required autoComplete="username" placeholder="voce@exemplo.com" className={field} />
+          <input name="email" type="email" required autoComplete="username" autoFocus placeholder="voce@exemplo.com" className={field} />
         </label>
         <label className={label}>
           Senha

@@ -78,7 +78,7 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto flex max-w-[1232px] flex-col gap-6 px-4 py-6 md:gap-8 md:py-12">
       {n ? (
-        <PageHeader title={`${n} ${n === 1 ? "atualização pendente" : "atualizações pendentes"}`} subtitle="O modelo lê as release notes e marca o risco. Quem decide é você.">
+        <PageHeader title={`${n} ${n === 1 ? "atualização pendente" : "atualizações pendentes"}`} subtitle={<>O modelo <span className="max-md:hidden">lê as release notes e </span>marca o risco. Quem decide é você.</>}>
           <ReanalyzeFailed count={failed} />
         </PageHeader>
       ) : (
@@ -91,7 +91,7 @@ export default function DashboardPage() {
       {ready.length > 0 && <Group testId="group-prontas" title="Prontas para atualizar" note={ready.length} action={safe.length ? <UpdateSafe containers={safe} /> : undefined}>{list(ready)}</Group>}
       {busy.length > 0 && <Group testId="group-andamento" title="Em andamento" note={busy.length}>{list(busy)}</Group>}
       {board.noticeOnly.length > 0 && (
-        <Group testId="group-aviso" title="Só aviso" note="banco de dados ou build local, sem botão">
+        <Group testId="group-aviso" title="Só aviso" note={<><span className="max-md:hidden">banco de dados ou build local, </span>sem botão</>}>
           {board.noticeOnly.map((r) => <ServiceRow key={r.key} row={view(r, false, reanalyzing.has(r.key))} />)}
         </Group>
       )}

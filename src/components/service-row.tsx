@@ -201,7 +201,7 @@ export function ServiceRow({ row }: { row: RowView }) {
             <Button variant={button[0]} disabled={blocked} onClick={onAction} className="w-full lg:w-auto">{button[1]}</Button>
           </div>
         )}
-        <div className="justify-self-end [grid-area:more]">
+        <div className="row-more justify-self-end [grid-area:more]">
           <RowMenu
             title={row.title}
             items={[
@@ -271,7 +271,7 @@ function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: (
     ["Antes de atualizar", "backup de volumes (máx. 2 GB)"],
     ["Se falhar", `volta para ${row.from} e restaura o compose`],
   ];
-  if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className={NOTES_LINK}>{row.notesUrl.replace("https://", "")}</a>]);
+  if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="font-medium [overflow-wrap:anywhere]">{row.notesUrl.replace("https://", "")}</a>]);
   return (
     <Modal labelledBy={id} onClose={onCancel}>
       <div className="flex flex-col gap-2">

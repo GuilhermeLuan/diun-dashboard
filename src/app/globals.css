@@ -34,7 +34,7 @@ body {
 /* one DOM for the phone card and the desktop line of a pending row */
 .service-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 36px;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
   grid-template-areas: "name days chev" "ver ver ver" "status status status" "action action more";
   align-items: start;
   gap: 12px;
@@ -43,6 +43,12 @@ body {
 .service-row[data-no-action] {
   grid-template-areas: "name days chev" "ver ver more" "status status status";
 }
+/* without a button the "⋯" shares the version's line, and must not make it taller */
+@media (max-width: 63.999rem) {
+  .service-row[data-no-action] .row-more {
+    margin-block: -13px;
+  }
+}
 .history-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -50,6 +56,11 @@ body {
   align-items: center;
   gap: 8px 12px;
   padding: 16px;
+}
+@media (max-width: 63.999rem) {
+  .history-row:has(> [data-testid="history-action"]:empty) {
+    grid-template-areas: "name time" "ver ver" "state state" "detail detail";
+  }
 }
 @media (min-width: 64rem) {
   .service-row,
