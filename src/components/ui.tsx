@@ -35,7 +35,8 @@ export function State({ tone, children }: { tone: Tone; children: ReactNode }) {
   const [color, icon] = STATES[tone];
   return (
     <span data-testid="badge" className={`inline-flex w-fit items-center gap-1.5 text-[13px] leading-[18px] font-medium whitespace-nowrap ${color}`}>
-      <Icon icon={icon} />
+      {/* 8 steps, one per ray of the loader */}
+      <Icon icon={icon} className={tone === "progress" ? "motion-safe:animate-[spin_800ms_steps(8)_infinite]" : ""} />
       {children}
     </span>
   );
