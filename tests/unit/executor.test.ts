@@ -98,6 +98,14 @@ describe("update runner", () => {
     expect(log.some((l) => l.startsWith("compose stop"))).toBe(false);
   });
 
+  test("AD-016 a request that skips the backup updates without one", async () => {
+    const s = setup();
+    const { host, log } = fakeHost(s.infos, { backupError: "over the limit" });
+    await processRequest(s.db, host, { ...queue(s.db), skipBackup: true }, { ...fast, backupDir: s.backupDir });
+    expect(row(s.db)).toMatchObject({ status: "done", outcome: "updated", backup: null, detail: "sem backup" });
+    expect(log.some((l) => l.startsWith("backup") || l.startsWith("rm "))).toBe(false);
+  });
+
   test("C35 finishes backup_failed and restores", async () => {
     const s = setup();
     const { host, log } = fakeHost(s.infos, { backupError: "backup of 2400 MB is over the limit of 2048 MB" });

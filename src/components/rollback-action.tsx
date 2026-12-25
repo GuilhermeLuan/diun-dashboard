@@ -61,7 +61,7 @@ function RollbackDialog({ view, onClose }: { view: RollbackView; onClose: () => 
           <Icon icon={alert} />
           Os dados dos volumes não voltam
         </span>
-        <p className="text-[13px] leading-[18px]">Se {view.from} alterou o banco, {view.to} pode não subir com ele. O backup feito antes da atualização está em disco; restaurá-lo é manual.</p>
+        <p className="text-[13px] leading-[18px]">Se {view.from} alterou o banco, {view.to} pode não subir com ele. {file ? "O backup feito antes da atualização está em disco; restaurá-lo é manual." : "Não há backup desta atualização para restaurar."}</p>
       </div>
       <Meta items={meta} />
       <Ack checked={ack} onChange={setAck}>Entendi que os dados não serão restaurados</Ack>

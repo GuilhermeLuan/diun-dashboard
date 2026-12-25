@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import alert from "./icons/alert.svg";
 import check from "./icons/check-ink.svg";
 import hide from "./icons/hide.svg";
 import more from "./icons/more.svg";
 import refresh from "./icons/refresh.svg";
 import { Icon } from "./ui";
 
-const ICONS = { refresh, check, hide };
+const ICONS = { alert, refresh, check, hide };
 export type MenuItem = { icon: keyof typeof ICONS; label: string; note: string; disabled: boolean; run: () => void };
 
 /** The "⋯" of a row. A disclosure, not an ARIA menu: its items are plain buttons reached by Tab. */

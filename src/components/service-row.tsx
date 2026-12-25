@@ -57,11 +57,11 @@ const ATTENTION: Record<string, [Tone, string]> = {
 export function ServiceRow({ row }: { row: RowView }) {
   const router = useRouter();
   const [running, setRunning] = useState<number | null>(row.running);
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState<{ noBackup: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);
-  const post = (path: string) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container, host: row.host }) });
+  const post = (path: string, extra = {}) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ container: row.container, host: row.host, ...extra }) });
 
   useEffect(() => setRunning(row.running), [row.running]);
 
@@ -93,10 +93,10 @@ export function ServiceRow({ row }: { row: RowView }) {
     return () => clearInterval(t);
   }, [running, router]);
 
-  async function queue() {
-    setDialog(false);
+  async function queue(skipBackup = false) {
+    setDialog(null);
     setError(null);
-    const res = await post("/api/updates");
+    const res = await post("/api/updates", { skipBackup });
     const body = await res.json();
     if (res.status === 202) setRunning(body.id);
     else if (res.status === 409) setRunning(body.request.id);
@@ -133,7 +133,7 @@ export function ServiceRow({ row }: { row: RowView }) {
   }
 
   const needsConfirm = row.verdict !== "safe";
-  const onAction = () => (needsConfirm ? setDialog(true) : queue());
+  const onAction = () => (needsConfirm ? setDialog({ noBackup: false }) : queue());
 
   // a safe row says nothing: its section already does; a notice-only row only shows what changes a decision
   const quiet = row.verdict === "safe" || (!row.actionable && row.verdict !== "breaking");
@@ -205,6 +205,7 @@ export function ServiceRow({ row }: { row: RowView }) {
           <RowMenu
             title={row.title}
             items={[
+              ...(button && row.attention?.outcome === "backup_failed" ? [{ icon: "alert" as const, label: "Atualizar sem backup", note: "Segue sem copiar os volumes", disabled: blocked, run: () => setDialog({ noBackup: true }) }] : []),
               { icon: "refresh", label: row.reanalyzing ? "Analisando…" : "Analisar de novo", note: "Lê as release notes outra vez", disabled: row.reanalyzing, run: reanalyze },
               { icon: "check", label: checking ? "Verificando…" : "Já atualizei", note: "Relê os containers agora", disabled: blocked || checking, run: recheck },
               { icon: "hide", label: `Ignorar ${row.to}`, note: "Volta quando sair versão nova", disabled: blocked, run: dismiss },
@@ -212,7 +213,7 @@ export function ServiceRow({ row }: { row: RowView }) {
           />
         </div>
       </div>
-      {dialog && <ConfirmDialog row={row} onCancel={() => setDialog(false)} onConfirm={queue} />}
+      {dialog && <ConfirmDialog row={row} noBackup={dialog.noBackup} onCancel={() => setDialog(null)} onConfirm={() => queue(dialog.noBackup)} />}
       {open && <NotesPanel id={panelId} row={row} />}
     </div>
   );
@@ -262,25 +263,34 @@ function NotesPanel({ id, row }: { id: string; row: RowView }) {
   );
 }
 
-function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmDialog({ row, noBackup, onCancel, onConfirm }: { row: RowView; noBackup: boolean; onCancel: () => void; onConfirm: () => void }) {
   const [ack, setAck] = useState(false);
   const breaking = row.verdict === "breaking";
   const id = `t-${row.container}-${row.host}`;
   const meta: [string, React.ReactNode, string?][] = [
     ["Releases lidas", row.releases.length ? <span className="font-mono tracking-[-0.01em]">{row.releases.slice().reverse().join(", ")}</span> : "nenhuma", "max-md:hidden"],
-    ["Antes de atualizar", "backup de volumes (máx. 2 GB)"],
+    ["Antes de atualizar", noBackup ? "nenhum backup" : "backup de volumes (máx. 2 GB)"],
     ["Se falhar", `volta para ${row.from} e restaura o compose`],
   ];
   if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="font-medium [overflow-wrap:anywhere]">{row.notesUrl.replace("https://", "")}</a>]);
   return (
     <Modal labelledBy={id} onClose={onCancel}>
       <div className="flex flex-col gap-2">
-        <h2 id={id} className="text-xl leading-[26px] font-semibold tracking-[-0.01em]">Atualizar {row.title} de {row.from} para {row.to}?</h2>
+        <h2 id={id} className="text-xl leading-[26px] font-semibold tracking-[-0.01em]">Atualizar {row.title} de {row.from} para {row.to}{noBackup && " sem backup"}?</h2>
         <p className="text-[15px] leading-[22px] text-muted">
-          {breaking ? "O modelo encontrou uma breaking change. Leia o trecho antes de continuar." : "O modelo não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
+          {row.verdict === "safe" ? "O último backup falhou. Esta atualização segue sem ele." : breaking ? "O modelo encontrou uma breaking change. Leia o trecho antes de continuar." : "O modelo não conseguiu dizer se esta atualização quebra algo. Leia as notas antes de continuar."}
         </p>
       </div>
-      {breaking && row.excerpt ? (
+      {noBackup && (
+        <div className="flex flex-col gap-2 rounded-lg bg-review-bg px-4 py-3">
+          <span className="flex items-center gap-1.5 text-[13px] leading-[18px] font-medium text-review">
+            <Icon icon={alert} />
+            Sem cópia dos dados
+          </span>
+          <p className="text-[13px] leading-[18px]">Se {row.to} alterar os dados e falhar, a versão anterior volta, mas os dados não.</p>
+        </div>
+      )}
+      {row.verdict === "safe" ? null : breaking && row.excerpt ? (
         <Cite tone="breaking" title={`Trecho de ${row.to}`} text={row.excerpt} />
       ) : (
         <div className="flex flex-col gap-2 rounded-lg bg-subtle px-4 py-3">
@@ -289,7 +299,7 @@ function ConfirmDialog({ row, onCancel, onConfirm }: { row: RowView; onCancel: (
         </div>
       )}
       <Meta items={meta} />
-      <Ack checked={ack} onChange={setAck}>Li o trecho e já ajustei o que for preciso</Ack>
+      <Ack checked={ack} onChange={setAck}>{noBackup ? (row.verdict === "safe" ? "Aceito atualizar sem backup" : "Li o trecho, já ajustei o que for preciso e aceito atualizar sem backup") : "Li o trecho e já ajustei o que for preciso"}</Ack>
       <ModalActions>
         <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
         <Button variant="warning" disabled={!ack} onClick={onConfirm}>Atualizar mesmo assim</Button>

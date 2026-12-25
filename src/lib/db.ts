@@ -77,6 +77,8 @@ export const updateRequest = sqliteTable("update_request", {
   rollbackOf: integer("rollback_of"),
   /** Written by the runner on `updated` rows: the previous images are still on the host. null = not checked yet. */
   rollbackReady: integer("rollback_ready", { mode: "boolean" }),
+  /** The user chose to update without a backup, after one failed (AD-016). */
+  skipBackup: integer("skip_backup", { mode: "boolean" }).notNull().default(false),
   unit: text("unit"),
   requestedBy: text("requested_by").notNull(),
   targetVersion: text("target_version"),
@@ -133,7 +135,7 @@ CREATE TABLE IF NOT EXISTS release_analysis (
 CREATE UNIQUE INDEX IF NOT EXISTS release_analysis_range ON release_analysis(notes_repo, from_version, to_version);
 CREATE TABLE IF NOT EXISTS update_request (
   id INTEGER PRIMARY KEY AUTOINCREMENT, container TEXT NOT NULL, host TEXT NOT NULL DEFAULT 'init01', kind TEXT NOT NULL DEFAULT 'update',
-  rollback_of INTEGER, rollback_ready INTEGER, unit TEXT, requested_by TEXT NOT NULL,
+  rollback_of INTEGER, rollback_ready INTEGER, skip_backup INTEGER NOT NULL DEFAULT 0, unit TEXT, requested_by TEXT NOT NULL,
   target_version TEXT, from_version TEXT, analysis_id INTEGER, status TEXT NOT NULL, outcome TEXT, detail TEXT,
   backup TEXT, previous TEXT, requested_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER);
 CREATE TABLE IF NOT EXISTS dismissal (
@@ -159,6 +161,7 @@ function migrate(sqlite: Database.Database) {
   add("update_request", "kind", "TEXT NOT NULL DEFAULT 'update'");
   add("update_request", "rollback_of", "INTEGER");
   add("update_request", "rollback_ready", "INTEGER");
+  add("update_request", "skip_backup", "INTEGER NOT NULL DEFAULT 0");
   // the key changes to (host, name), which SQLite cannot alter: the old rows move into the new table as init01's
   if (!columns("container").includes("host")) {
     const old = columns("container").join(", ");
