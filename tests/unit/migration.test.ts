@@ -32,7 +32,7 @@ describe("database bootstrap", () => {
     const db = openDb(path);
     expect(db.select().from(container).all()).toMatchObject([{ name: "gluetun", host: "init01", repo: "qmcgaw/gluetun" }]);
     expect(db.select().from(releaseAnalysis).all()).toMatchObject([{ toVersion: "v3.41.0", security: null, securityExcerpt: null }]);
-    expect(db.select().from(updateRequest).all()).toMatchObject([{ container: "gluetun", kind: "update", host: "init01", rollbackOf: null, rollbackReady: null }]);
+    expect(db.select().from(updateRequest).all()).toMatchObject([{ container: "gluetun", kind: "update", host: "init01", rollbackOf: null, rollbackReady: null, skipBackup: false }]);
     expect(db.select().from(host).all()).toMatchObject([{ name: "init01", reachable: true }]);
     // opened a second time (web and runner both do) it changes nothing
     const again = openDb(path);

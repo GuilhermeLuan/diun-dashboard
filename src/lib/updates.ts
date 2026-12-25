@@ -28,7 +28,7 @@ export function requestUpdate(
   db: Db,
   name: unknown,
   requestedBy: string,
-  opts: { analysisId?: number | null; targetVersion?: string | null; host?: string } = {},
+  opts: { analysisId?: number | null; targetVersion?: string | null; host?: string; skipBackup?: boolean } = {},
   now = new Date(),
 ): RequestResult {
   const all = db.select().from(container).all();
@@ -45,7 +45,7 @@ export function requestUpdate(
     const busy = tx.select().from(updateRequest).where(and(inArray(updateRequest.container, unit), eq(updateRequest.host, hostName))).orderBy(desc(updateRequest.id)).all()
       .find((r) => r.status === "queued" || r.status === "running");
     if (busy) return { status: 409 as const, body: { error: "already_queued", message: "Já existe uma atualização em andamento para este serviço.", request: toPublic(busy) } };
-    const base = { container: target.name, host: hostName, requestedBy, requestedAt: now, analysisId: opts.analysisId ?? null, targetVersion: opts.targetVersion ?? null, fromVersion: target.version };
+    const base = { container: target.name, host: hostName, requestedBy, requestedAt: now, analysisId: opts.analysisId ?? null, targetVersion: opts.targetVersion ?? null, fromVersion: target.version, skipBackup: opts.skipBackup ?? false };
     const [row] = tx.insert(updateRequest).values({ ...base, status: "queued" }).returning().all();
     return { status: 202 as const, body: { id: row.id, container: row.container, status: row.status, requested_at: row.requestedAt.toISOString() } };
   });

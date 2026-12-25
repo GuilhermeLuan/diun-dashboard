@@ -83,7 +83,27 @@ test("C40 tentar de novo queues again", async ({ page }) => {
   expect((await posted).status()).toBe(202);
   await expect(qbit.getByTestId("badge")).toHaveText("Atualizando");
   const queued = fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all();
-  expect(queued.map((r) => r.container)).toEqual(["qbittorrent"]);
+  expect(queued).toMatchObject([{ container: "qbittorrent", skipBackup: false }]);
+});
+
+test("AD-016 a failed backup offers an update without one", async ({ page }) => {
+  const qbit = row(page, "qbittorrent");
+  // any other failure does not offer it
+  await qbit.getByRole("button", { name: /^Mais ações/ }).click();
+  await expect(qbit.getByRole("button", { name: "Já atualizei" })).toBeVisible();
+  await expect(qbit.getByRole("button", { name: "Atualizar sem backup" })).toHaveCount(0);
+  fixtureDb().update(updateRequest).set({ outcome: "backup_failed", detail: "Backup de 4.1 GB passa do limite de 2 GB; nada mudou." }).where(eq(updateRequest.container, "qbittorrent")).run();
+  await page.reload();
+  await qbit.getByRole("button", { name: /^Mais ações/ }).click();
+  await qbit.getByRole("button", { name: "Atualizar sem backup" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Sem cópia dos dados")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
+  await dialog.getByLabel("Aceito atualizar sem backup").check();
+  await dialog.getByRole("button", { name: "Atualizar mesmo assim" }).click();
+  await expect(qbit.getByTestId("badge")).toHaveText("Atualizando");
+  const queued = fixtureDb().select().from(updateRequest).where(eq(updateRequest.status, "queued")).all();
+  expect(queued).toMatchObject([{ container: "qbittorrent", skipBackup: true }]);
 });
 
 test.describe("not safe", () => {

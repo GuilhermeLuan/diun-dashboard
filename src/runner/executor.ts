@@ -201,8 +201,8 @@ export async function processRequest(db: Db, host: Host, req: Req, s: Settings =
     const archive = join(s.backupDir, archiveName(req.container, stamp));
     stopped = true;
     await host.compose(unit.dir, unit.files, ["stop", ...services]);
-    // a service can opt out of the backup (AD-011), e.g. a model cache that is downloaded again
-    const noBackup = unit.members.some((m) => m.labels["diun-dashboard.backup"] === "false");
+    // a service can opt out of the backup (AD-011), e.g. a model cache that is downloaded again; the user can for one request (AD-016)
+    const noBackup = req.skipBackup || unit.members.some((m) => m.labels["diun-dashboard.backup"] === "false");
     const sources = noBackup ? [] : backupSources(unit);
     try {
       if (sources.length) await host.backup(sources, archive, s.backupLimitMb);
