@@ -2,11 +2,11 @@ import { eq } from "drizzle-orm";
 import { container, releaseAnalysis, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { buildBoard, commitOf, hostOf } from "@/lib/candidates";
 import { RELEASES_PAGE, commitNotes, rangeNotes, sameAppVersion, verifySecurity, verifyVerdict, type Comparison, type Release } from "@/lib/analysis";
-import { compareVersions, parseVersion } from "@/lib/versions";
+import { compareVersions, parseVersion, shortRef } from "@/lib/versions";
 import { endpoint, headers, loadSlots, type Slot } from "@/lib/llm";
 import { logEvent, safeUrl } from "@/lib/logs";
 import { finishReanalysis, nextReanalysis } from "@/server/board";
-import { imageRevision } from "./registry";
+import { imageRevision, remoteLabels } from "./registry";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 60_000;
@@ -124,10 +124,10 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
     const ctx = `${hostOf(c)}/${c.name} ${c.version ?? "?"}→${row.candidate.toVersion}`;
     const prior = existing.find((a) => a.notesRepo === key.notesRepo && a.fromVersion === key.fromVersion && a.toVersion === key.toVersion);
     // fetch_failed waits for the next inventory run (AC 47); the idle tick only analyses new ranges
-    // no_range, no_release and no_commits are retried too: they cost a few HTTP calls and no model call, and the release may appear later
+    // these are retried too: they cost a few HTTP calls and no model call, and the release may appear later
     // an analysis from before the security mark existed is read once more, but only if its notes were read (releases)
     const reread = !forced && !!prior && prior.security == null && !!prior.releases && prior.releases !== "[]";
-    if (prior && !forced && !reread && (!["fetch_failed", "no_range", "no_release", "no_commits"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
+    if (prior && !forced && !reread && (!["fetch_failed", "no_range", "no_release", "no_commits", "prerelease_only"].includes(prior.reason ?? "") || !opts.retryFailed)) continue;
     let result: Partial<typeof releaseAnalysis.$inferInsert>;
     let keyword: string | null = null;
     const versionKnown = !!c.version && !!parseVersion(c.version);
@@ -154,7 +154,7 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
           calls++;
           const { answer, slot } = await ask(notes, ctx);
           keyword = typeof answer.keyword === "string" ? answer.keyword : null;
-          result = { ...verifyVerdict(answer, notes, complete), ...verifySecurity(answer, notes), releases: JSON.stringify([to.slice(0, 7)]), model: slot.model };
+          result = { ...verifyVerdict(answer, notes, complete), ...verifySecurity(answer, notes), releases: JSON.stringify([shortRef(to)]), model: slot.model };
         }
       } catch {
         result = { verdict: "unknown", reason: "fetch_failed" };
@@ -168,9 +168,14 @@ export async function analyzePending(db: Db, fetchFn: Fetch = fetch, now = new D
         });
         const { picked, notes, complete } = rangeNotes(all, c.version!, row.candidate.toVersion);
         const newerPre = all.some((r) => r.prerelease && !r.draft && compareVersions(r.tag_name, c.version!) > 0);
-        if (!picked.length && newerPre) result = { verdict: "unknown", reason: "prerelease_only", releases: "[]" };
+        // the pre-releases say nothing about a stable tag whose new image declares the installed app version (AD-018)
+        const rebuilt = !picked.length && newerPre && !!row.candidate.digest && compareVersions((await remoteLabels(fetchFn, c.repo, row.candidate.digest).catch((e) => {
+          logEvent(db, "error", "analise", `${ctx} · leitura da versão da imagem nova falhou: ${why(e)}`);
+          throw e;
+        }))?.["org.opencontainers.image.version"] ?? "", c.version!) === 0;
+        if (!picked.length && newerPre && !rebuilt) result = { verdict: "unknown", reason: "prerelease_only", releases: "[]" };
         // the target version has no release to read: nothing says it is safe
-        else if (!picked.length && !sameAppVersion(all, c.version!, row.candidate.toVersion)) result = { verdict: "unknown", reason: "no_release", releases: "[]" };
+        else if (!picked.length && !rebuilt && !sameAppVersion(all, c.version!, row.candidate.toVersion)) result = { verdict: "unknown", reason: "no_release", releases: "[]" };
         // no newer release at all: the image was rebuilt around the same app version (LinuxServer's -ls<n>)
         else if (!picked.length) result = { verdict: "safe", reason: null, summary: `Mesma versão do app (${c.version}); só a imagem foi refeita.`, releases: "[]" };
         else {

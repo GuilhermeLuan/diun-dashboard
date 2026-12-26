@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import type { VersionSource } from "@/lib/versions";
 import type { ContainerState, Host } from "./executor";
 import type { InventoryReader, RawContainer } from "./inventory";
+import { digestTag } from "./registry";
 import type { ContainerInfo, Unit } from "./unit";
 
 const run = promisify(execFile);
@@ -163,26 +164,8 @@ export function makeReader(r: Runner): InventoryReader {
       }
       return null;
     },
-    digestTag: ghcrDigestTag,
+    digestTag: (repo, digest) => digestTag(fetch, repo, digest),
   };
-}
-
-async function ghcrDigestTag(repo: string, digest: string): Promise<string | null> {
-  if (!repo.startsWith("ghcr.io/")) return null;
-  const path = repo.slice("ghcr.io/".length);
-  try {
-    const { token } = await (await fetch(`https://ghcr.io/token?scope=repository:${path}:pull`, { signal: AbortSignal.timeout(8000) })).json();
-    const headers = { Authorization: `Bearer ${token}` };
-    const { tags = [] } = await (await fetch(`https://ghcr.io/v2/${path}/tags/list?n=1000`, { headers, signal: AbortSignal.timeout(10_000) })).json();
-    const accept = ["application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json", "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"].join(", ");
-    for (const tag of (tags as string[]).filter((t) => /^v?\d+\.\d+(\.\d+)?$/.test(t)).slice(-30).reverse()) {
-      const res = await fetch(`https://ghcr.io/v2/${path}/manifests/${tag}`, { method: "HEAD", headers: { ...headers, Accept: accept }, signal: AbortSignal.timeout(8000) });
-      if (res.headers.get("docker-content-digest") === digest) return tag;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 export const dockerReader: InventoryReader = makeReader(localRunner);

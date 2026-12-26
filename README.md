@@ -35,7 +35,7 @@ Credentials stay in `.env`; the primary and the fallback model are chosen on the
 - The first call after loading a model can exceed the 60 s timeout (`TIMEOUT_MS` in `src/runner/analyzer.ts`) and be stored as `fetch_failed`; raise it if that happens.
 - Analyses already stored keep the model that wrote them; only new ones use the new choice.
 
-An image that only says which commit it was built from (gluetun on `latest`) follows a branch, and the releases may come from another one. For it the model reads the commit messages between the installed commit and the new image's `org.opencontainers.image.revision` label, read from Docker Hub or ghcr.io without pulling the image.
+An image that only says which commit it was built from (gluetun on `latest`) follows a branch, and the releases may come from another one. For it the model reads the commit messages between the installed commit and the new image's `org.opencontainers.image.revision` label, read from Docker Hub or ghcr.io without pulling the image. An image without version or commit labels is looked up by the ghcr.io tag that points at it, a version or a full commit (streamystats).
 
 ## Logs and re-analysis
 

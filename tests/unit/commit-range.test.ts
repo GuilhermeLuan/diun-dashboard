@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { MAX_NOTES, commitNotes } from "@/lib/analysis";
 import { releaseAnalysis, updateEvent } from "@/lib/db";
+import { resolveVersion } from "@/lib/versions";
 import { panelOf } from "@/lib/panel";
 import { analyzePending, type Fetch } from "@/runner/analyzer";
-import { imageRevision } from "@/runner/registry";
+import { digestTag, imageRevision } from "@/runner/registry";
 import { loadBoard } from "@/server/board";
 import { addContainer, tempDb } from "../helpers/db";
 
@@ -109,5 +110,80 @@ describe("a container known only by its commit (AD-017)", () => {
     await imageRevision(fn, "traefik", DIGEST);
     expect(calls).toContain(`https://ghcr.io/v2/qdm12/gluetun/manifests/${DIGEST}`);
     expect(calls).toContain(`https://registry-1.docker.io/v2/library/traefik/manifests/${DIGEST}`);
+  });
+});
+
+describe("an image published under its commit as a tag (streamystats)", () => {
+  const OLD = "cf8dd6c757ff12c210916781a43d0624fcf99ea8";
+  const HEAD = "90a791a3a3b9564315b3153a0ce8c4ec3c4a9945";
+  const OLD_DIGEST = `sha256:${"b".repeat(64)}`;
+  const V1_DIGEST = `sha256:${"c".repeat(64)}`;
+  const REPO = "ghcr.io/fredrikburmester/streamystats-job-server";
+  const API = "https://ghcr.io/v2/fredrikburmester/streamystats-job-server";
+  const tags: Record<string, string> = { "v2.23.1": V1_DIGEST, [OLD]: OLD_DIGEST, "pr-661": "sha256:pr", [HEAD]: DIGEST, latest: DIGEST };
+  const compared: string[] = [];
+  const fn: Fetch = async (url, init) => {
+    if (url.startsWith("https://ghcr.io/token")) return Response.json({ token: "t" });
+    if (url === `${API}/tags/list?n=1000`) return Response.json({ tags: Object.keys(tags) });
+    if (init?.method === "HEAD") return new Response(null, { headers: { "docker-content-digest": tags[url.split("/").at(-1)!] } });
+    if (url.startsWith(`${API}/manifests/sha256:`)) return Response.json({ config: { digest: "sha256:cfg" } });
+    if (url === `${API}/blobs/sha256:cfg`) return Response.json({ config: { Labels: { "org.opencontainers.image.source": "x" } } });
+    if (url.includes("/compare/")) {
+      compared.push(url.split("/compare/")[1]);
+      return Response.json({ status: "ahead", total_commits: 1, commits: [{ commit: { message: "fix: show the apple icon on the login page" } }] });
+    }
+    if (url.includes("deepseek")) return Response.json({ choices: [{ message: { content: JSON.stringify({ ...SAFE, keyword: "apple icon" }) } }] });
+    throw new Error(`unexpected call: ${url}`);
+  };
+
+  test("the installed version is the commit, and a version tag still wins", async () => {
+    const version = (digest: string) => resolveVersion({ tag: "latest", labels: {}, digestTag: () => digestTag(fn, REPO, digest) });
+    expect(await version(OLD_DIGEST)).toEqual({ version: "cf8dd6c", source: "commit" });
+    expect(await version(V1_DIGEST)).toEqual({ version: "v2.23.1", source: "digest" });
+    expect(await version("sha256:gone")).toEqual({ version: null, source: null });
+    expect(await digestTag(async () => { throw new Error("down"); }, REPO, OLD_DIGEST)).toBeNull();
+  });
+
+  test("the new image is found by its tag, a commit or a version", async () => {
+    for (const [digest, ref, shown] of [[DIGEST, HEAD, "90a791a"], [V1_DIGEST, "v2.23.1", "v2.23.1"]]) {
+      const db = tempDb();
+      addContainer(db, { name: "streamystats-job-server-1", repo: REPO, digest: OLD_DIGEST, notesRepo: "fredrikburmester/streamystats", version: "cf8dd6c", versionSource: "commit" });
+      db.insert(updateEvent).values({ receivedAt: now, status: "update", image: `${REPO}:latest`, digest }).run();
+      await analyzePending(db, fn, now);
+      expect(compared.at(-1)).toBe(`cf8dd6c...${ref}`);
+      expect(db.select().from(releaseAnalysis).get()).toMatchObject({ verdict: "safe", releases: JSON.stringify([shown]) });
+    }
+  });
+});
+
+describe("only pre-releases are newer (AD-018)", () => {
+  const sonarr = (newVersion: string | number) => {
+    const db = tempDb();
+    addContainer(db, { name: "sonarr", repo: "lscr.io/linuxserver/sonarr", digest: "sha256:old", notesRepo: "Sonarr/Sonarr", version: "4.0.20.3014-ls10", versionSource: "label" });
+    db.insert(updateEvent).values({ receivedAt: now, status: "update", image: "lscr.io/linuxserver/sonarr:latest", digest: DIGEST }).run();
+    const fn: Fetch = async (url) => {
+      if (url.includes("api.github.com")) return Response.json([{ tag_name: "v5.0.0.3190", prerelease: true, body: "x" }, { tag_name: "v4.0.20.3014", prerelease: false, body: "x" }]);
+      if (url.startsWith("https://ghcr.io/token")) return Response.json({ token: "t" });
+      if (typeof newVersion === "number") return new Response("{}", { status: newVersion });
+      if (url === `https://ghcr.io/v2/linuxserver/sonarr/manifests/${DIGEST}`) return Response.json({ config: { digest: "sha256:cfg" } });
+      if (url === "https://ghcr.io/v2/linuxserver/sonarr/blobs/sha256:cfg") return Response.json({ config: { Labels: { "org.opencontainers.image.version": newVersion } } });
+      throw new Error(`unexpected call: ${url}`);
+    };
+    return { db, run: async () => { await analyzePending(db, fn, now, { retryFailed: true }); return db.select().from(releaseAnalysis).all(); } };
+  };
+
+  test("a rebuild of the installed app version is safe", async () => {
+    expect(await sonarr("4.0.20.3014-ls11").run()).toMatchObject([{ verdict: "safe", reason: null, summary: "Mesma versão do app (4.0.20.3014-ls10); só a imagem foi refeita." }]);
+  });
+
+  test("another or an unreadable version stays inconclusive", async () => {
+    for (const v of ["5.0.0.3190-ls1", "develop", 404]) expect(await sonarr(v).run()).toMatchObject([{ verdict: "unknown", reason: "prerelease_only" }]);
+    expect(await sonarr(503).run()).toMatchObject([{ verdict: "unknown", reason: "fetch_failed" }]);
+  });
+
+  test("a prerelease_only row stored before is redone by the next inventory", async () => {
+    const s = sonarr("4.0.20.3014-ls11");
+    s.db.insert(releaseAnalysis).values({ notesRepo: "Sonarr/Sonarr", fromVersion: "4.0.20.3014-ls10", toVersion: `digest:${"a".repeat(12)}`, verdict: "unknown", reason: "prerelease_only", releases: "[]", analysedAt: now }).run();
+    expect(await s.run()).toMatchObject([{ verdict: "safe" }]);
   });
 });
