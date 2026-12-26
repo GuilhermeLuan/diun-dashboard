@@ -33,7 +33,7 @@ One image runs as two containers that communicate **only through the shared SQLi
 
 1. Diun posts to `/api/diun`, which stores an `update_event`. The runner's inventory fills `container`.
 2. `buildBoard` (`src/lib/candidates.ts`) derives the pending rows from containers, events, analyses and requests on every read; the board is not stored. `loadBoard` (`src/server/board.ts`) loads it and removes dismissed versions. Pages, API routes and the Homepage summary all use this.
-3. `src/runner/analyzer.ts` reads the GitHub releases between two versions and asks the model for a verdict. An analysis is keyed by (`notes_repo`, `from_version`, `to_version`) and normally computed once. `src/lib/analysis.ts` checks the quoted excerpts against the notes.
+3. `src/runner/analyzer.ts` reads the GitHub releases between two versions and asks the model for a verdict. An analysis is keyed by (`notes_repo`, `from_version`, `to_version`) and normally computed once. A container known only by its commit (gluetun on `latest`) is read from the commit messages up to the new image's `revision` label instead (`src/runner/registry.ts`, AD-017). `src/lib/analysis.ts` checks the quoted excerpts against the notes.
 4. The browser posts to `/api/updates`, which queues an `update_request`. The runner claims it, runs it, and the row's client component polls until it is `done`. The target and the analysis come from the server's own board, never from the client.
 5. "Já atualizei" and "Analisar de novo" are requests too: keys in the `setting` table that the runner picks up and clears or outdates.
 

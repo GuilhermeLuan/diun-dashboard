@@ -1,7 +1,7 @@
 import { desc, eq, like, max } from "drizzle-orm";
 import { container, dismissal, host, releaseAnalysis, setting, updateEvent, updateRequest, type Db } from "@/lib/db";
 import { LOCAL_HOST } from "@/lib/hosts";
-import { buildBoard, headerLine, summarize, type UnitRow } from "@/lib/candidates";
+import { buildBoard, commitOf, headerLine, summarize, type UnitRow } from "@/lib/candidates";
 import { logEvent } from "@/lib/logs";
 
 export function loadBoard(db: Db, now = new Date()) {
@@ -57,7 +57,7 @@ export function requestReanalysis(db: Db, target: { container?: unknown; host?: 
   if (!rows.length && !target.failed) return { ok: false };
   for (const r of rows) {
     const added = db.insert(setting).values({ key: `${REANALYZE}${r.key}`, value: String(now.getTime()) }).onConflictDoNothing().run().changes;
-    if (added) logEvent(db, "info", "analise", `${r.host}/${r.primary.name} ${r.candidate.from.split(" (")[0]}→${r.candidate.toVersion} · reanálise pedida por ${by}`);
+    if (added) logEvent(db, "info", "analise", `${r.host}/${r.primary.name} ${commitOf(r.candidate.from)}→${r.candidate.toVersion} · reanálise pedida por ${by}`);
   }
   return { ok: true, requested: rows.length };
 }

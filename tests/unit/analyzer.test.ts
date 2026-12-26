@@ -65,7 +65,7 @@ describe("release analyzer", () => {
     const cases = [
       [gluetun({ notesRepo: null, version: "v3.40.0", versionSource: "label" }), "no_notes_repo"],
       [gluetun({ notesRepo: "qdm12/gluetun", version: null, versionSource: null }), "no_range"],
-      [gluetun({ notesRepo: "qdm12/gluetun", version: "e524bca (2026-11-29)", versionSource: "commit" }), "no_range"],
+      [gluetun({ notesRepo: "qdm12/gluetun", version: "e524bca (2026-11-29)", versionSource: "commit" }), "no_commits"],
     ] as const;
     for (const [db, reason] of cases) {
       const f = fakeFetch();

@@ -32,6 +32,7 @@ describe("analysis rules", () => {
       unverified_excerpt: "Análise inconclusiva",
       prerelease_only: "Só há pre-releases novas (canal de testes)",
       no_release: "Nenhuma release encontrada para esta versão",
+      no_commits: "A tag segue uma branch: as releases não descrevem esta imagem e não deu para comparar os commits",
       risk_term: "As notas citam uma possível quebra",
       incomplete_notes: "Nem todas as notas foram lidas",
     });

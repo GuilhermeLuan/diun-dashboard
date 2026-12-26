@@ -3,7 +3,7 @@ import { UNKNOWN_REASON_TEXT } from "@/lib/analysis";
 import { LagChart, type LagItem, type LagStatus } from "@/components/lag-chart";
 import { Group, PageHeader } from "@/components/ui";
 import { ServiceRow, type RowView } from "@/components/service-row";
-import { isBusy, needsAttention, safeTargets, type UnitRow } from "@/lib/candidates";
+import { commitOf, isBusy, needsAttention, safeTargets, type UnitRow } from "@/lib/candidates";
 import { LOCAL_HOST } from "@/lib/hosts";
 import { panelOf } from "@/lib/panel";
 import { spClock } from "@/lib/time";
@@ -20,8 +20,7 @@ const NOT_UPDATABLE: Record<string, string> = {
 
 function view(r: UnitRow, actionable: boolean, reanalyzing: boolean): RowView {
   const a = r.analysis;
-  const commitOnly = a?.reason === "no_range" && r.primary.versionSource === "commit";
-  const reasonText = a?.verdict === "unknown" && a.reason ? `${UNKNOWN_REASON_TEXT[a.reason]}${commitOnly ? " (só o commit)" : ""}` : null;
+  const reasonText = a?.verdict === "unknown" && a.reason ? UNKNOWN_REASON_TEXT[a.reason] : null;
   const notUpdatable = r.containers.length ? NOT_UPDATABLE[r.primary.notUpdatableReason ?? ""] : null;
   return {
     container: r.primary.name,
@@ -29,16 +28,13 @@ function view(r: UnitRow, actionable: boolean, reanalyzing: boolean): RowView {
     hostTag: r.host === LOCAL_HOST ? null : r.host,
     title: r.title,
     subtitle: r.subtitle,
-    // a commit version reads "e524bca (2026-11-07)"; the row shows the hash
-    from: r.rollingBack ? r.rollingBack.from : r.candidate.from.split(" (")[0],
+    from: r.rollingBack ? r.rollingBack.from : commitOf(r.candidate.from),
     to: r.rollingBack ? r.rollingBack.to : r.candidate.to,
     verdict: a && !reanalyzing ? (a.verdict as RowView["verdict"]) : "analyzing",
     reanalyzing,
     excerpt: a?.excerpt ?? null,
     reasonText,
     summary: reanalyzing ? "Analisando as release notes…" : actionable ? (a?.summary ?? (reasonText ? `${reasonText}. Leia as notas antes de atualizar.` : "Analisando as release notes…")) : (notUpdatable ?? a?.summary ?? ""),
-    releases: a?.releases ? (JSON.parse(a.releases) as string[]) : [],
-    notesUrl: r.primary.notesRepo ? `https://github.com/${r.primary.notesRepo}/releases` : null,
     running: isBusy(r.lastRequest) ? r.lastRequest!.id : null,
     attention: needsAttention(r.lastRequest) ? { outcome: r.lastRequest!.outcome!, detail: r.lastRequest!.detail } : null,
     actionable,

@@ -32,6 +32,14 @@ export function rangeNotes(releases: Release[], from: string, to: string): { pic
   return { picked, notes: full.slice(0, MAX_NOTES), complete };
 }
 
+export type Comparison = { status: string; total_commits: number; commits: { commit: { message: string } }[] };
+
+/** The commit messages between two builds, newest first, for a tag that follows a branch (AD-017). `complete` as in `rangeNotes`. */
+export function commitNotes(c: Comparison): { notes: string; complete: boolean } {
+  const full = c.commits.map((x) => `- ${x.commit.message.trim()}`).reverse().join("\n\n");
+  return { notes: full.slice(0, MAX_NOTES), complete: c.commits.length === c.total_commits && full.length <= MAX_NOTES };
+}
+
 /** With no newer release: true only when the target is the installed version, or a floating tag whose installed version is a known release. */
 export function sameAppVersion(releases: Release[], from: string, to: string): boolean {
   if (parseVersion(to)) return compareVersions(to, from) === 0;
@@ -45,6 +53,7 @@ export const UNKNOWN_REASON_TEXT: Record<string, string> = {
   unverified_excerpt: "Análise inconclusiva",
   prerelease_only: "Só há pre-releases novas (canal de testes)",
   no_release: "Nenhuma release encontrada para esta versão",
+  no_commits: "A tag segue uma branch: as releases não descrevem esta imagem e não deu para comparar os commits",
   risk_term: "As notas citam uma possível quebra",
   incomplete_notes: "Nem todas as notas foram lidas",
 };
