@@ -118,3 +118,15 @@ test("[rh] C14: at 390 px the panel stacks its columns and the page does not scr
   const box = await panel(page).boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });
+
+test("a row known by its commit shows the commits read and links to their comparison (AD-017)", async ({ page }) => {
+  await row(page, "gluetun").getByTestId("row-chevron").click();
+  await expect(panel(page)).toContainText(/Commits lidos\s*nenhum/);
+  await expect(panel(page).getByRole("link")).toHaveAttribute("href", "https://github.com/qdm12/gluetun/commits");
+  fixtureDb().update(releaseAnalysis).set({ verdict: "safe", reason: null, summary: "Correções no proxy.", releases: JSON.stringify(["4547f12"]) }).where(eq(releaseAnalysis.notesRepo, "qdm12/gluetun")).run();
+  await page.reload();
+  await expect(row(page, "gluetun")).toContainText("4547f12");
+  await row(page, "gluetun").getByTestId("row-chevron").click();
+  await expect(panel(page)).toContainText("e524bca...4547f12");
+  await expect(panel(page).getByRole("link")).toHaveAttribute("href", "https://github.com/qdm12/gluetun/compare/e524bca...4547f12");
+});

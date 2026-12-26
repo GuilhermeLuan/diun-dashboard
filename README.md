@@ -35,6 +35,8 @@ Credentials stay in `.env`; the primary and the fallback model are chosen on the
 - The first call after loading a model can exceed the 60 s timeout (`TIMEOUT_MS` in `src/runner/analyzer.ts`) and be stored as `fetch_failed`; raise it if that happens.
 - Analyses already stored keep the model that wrote them; only new ones use the new choice.
 
+An image that only says which commit it was built from (gluetun on `latest`) follows a branch, and the releases may come from another one. For it the model reads the commit messages between the installed commit and the new image's `org.opencontainers.image.revision` label, read from Docker Hub or ghcr.io without pulling the image.
+
 ## Logs and re-analysis
 
 The **Logs** tab lists what the runner did, newest first (the last 200 events, or only the errors): each model call with its provider, model, address, status and duration, why a call failed (the first 300 characters of a reply that is not JSON), the GitHub release lookups, every step of an update or rollback, each inventory round and the hosts going offline or coming back. The same lines go to `docker compose logs runner`. Keys and tokens are taken out before anything is stored or printed, and events older than 14 days are deleted at the start of each inventory round.

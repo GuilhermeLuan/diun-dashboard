@@ -1,5 +1,5 @@
 import { UNKNOWN_REASON_TEXT } from "./analysis";
-import type { AnalysisRow, UnitRow } from "./candidates";
+import { commitOf, type AnalysisRow, type UnitRow } from "./candidates";
 
 export type PanelView = {
   text: string;
@@ -7,7 +7,10 @@ export type PanelView = {
   muted: boolean;
   securityExcerpt: string | null;
   breakingExcerpt: string | null;
+  /** what was read: release tags, or one commit range */
   releases: string[];
+  releasesLabel: string;
+  noneLabel: string;
   notesUrl: string | null;
 };
 
@@ -24,11 +27,18 @@ export function panelText(a: AnalysisRow | null): { text: string; muted: boolean
 
 export function panelOf(r: UnitRow): PanelView {
   const a = r.analysis;
+  const read = a?.releases ? (JSON.parse(a.releases) as string[]) : [];
+  const repo = r.primary.notesRepo ? `https://github.com/${r.primary.notesRepo}` : null;
+  // a commit analysis stores the new commit; the releases page does not describe such an image (AD-017)
+  const byCommit = r.primary.versionSource === "commit";
+  const range = byCommit && read.length ? `${commitOf(r.primary.version ?? "")}...${read[0]}` : null;
   return {
     ...panelText(a),
     securityExcerpt: a?.security ? (a.securityExcerpt ?? null) : null,
     breakingExcerpt: a?.verdict === "breaking" ? (a.excerpt ?? null) : null,
-    releases: a?.releases ? (JSON.parse(a.releases) as string[]) : [],
-    notesUrl: r.primary.notesRepo ? `https://github.com/${r.primary.notesRepo}/releases` : null,
+    releases: range ? [range] : read,
+    releasesLabel: byCommit ? "Commits lidos" : "Releases lidas",
+    noneLabel: byCommit ? "nenhum" : "nenhuma",
+    notesUrl: repo && (range ? `${repo}/compare/${range}` : `${repo}/${byCommit ? "commits" : "releases"}`),
   };
 }

@@ -66,7 +66,7 @@ export function resetFixture(o: Opts = {}) {
       summary: "As variáveis DB_* foram renomeadas para IMMICH_DB_*; sem ajustar o .env o servidor não sobe.",
       releases: rel("v3.5.0", "v3.4.4", "v3.4.3"),
     }),
-    an("qdm12/gluetun", "e524bca (2026-11-07)", "digest:gluetun-new", "unknown", { reason: "no_range" }),
+    an("qdm12/gluetun", "e524bca (2026-11-07)", "digest:gluetun-new", "unknown", { reason: "no_commits", releases: "[]" }),
     an("Sonarr/Sonarr", "4.0.15", "digest:sonarr-new", "safe", { summary: "Correções em indexadores e na fila de downloads. Nada de configuração muda.", releases: rel("4.0.16") }),
     an("traefik/traefik", "3.6.1", "digest:traefik-new", "safe", { summary: "Correção de segurança no roteamento HTTP/3.", releases: rel("v3.6.2") }),
     an("Radarr/Radarr", "5.26.2", "digest:radarr-new", "safe", { summary: "Novo filtro de idioma e correções de UI.", releases: rel("5.27.0") }),

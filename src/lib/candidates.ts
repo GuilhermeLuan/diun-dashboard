@@ -11,7 +11,7 @@ export type EventRow = { id: number; receivedAt: Date; status: string; image: st
 export type AnalysisRow = { id: number; notesRepo: string | null; fromVersion: string | null; toVersion: string; verdict: string; reason: string | null; excerpt: string | null; summary: string | null; releases: string | null; security?: boolean | null; securityExcerpt?: string | null };
 export type RequestRow = { id: number; container: string; host?: string; kind?: string; targetVersion?: string | null; fromVersion?: string | null; status: string; outcome: string | null; detail: string | null; backup: string | null; requestedAt: Date; finishedAt: Date | null };
 
-export type Candidate = { from: string; to: string; toVersion: string; daysBehind: number; since: Date };
+export type Candidate = { from: string; to: string; toVersion: string; /** the new image, for a floating tag */ digest?: string; daysBehind: number; since: Date };
 
 export type UnitRow = {
   key: string;
@@ -58,10 +58,14 @@ export function candidateFor(c: ContainerRow, events: EventRow[], now: Date): Ca
     from: c.version ?? (c.digest ? c.digest.replace("sha256:", "").slice(0, 7) : c.tag),
     to: c.tag,
     toVersion: `digest:${latest.digest.replace("sha256:", "").slice(0, 12)}`,
+    digest: latest.digest,
     since,
     daysBehind: Math.floor((now.getTime() - since.getTime()) / DAY),
   };
 }
+
+/** The hash of a commit version, which reads "e524bca (2026-11-07)". */
+export const commitOf = (version: string) => version.split(" (")[0];
 
 export const hostOf = (x: { host?: string }) => x.host ?? LOCAL_HOST;
 

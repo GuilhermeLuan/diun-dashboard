@@ -150,7 +150,7 @@ test("C45 unknown verdict opens the dialog with the reason", async ({ page }) =>
   await row(page, "gluetun").getByRole("button", { name: "Revisar" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("badge")).toHaveText("Inconclusivo");
-  await expect(dialog.getByText("Versão instalada desconhecida")).toBeVisible();
+  await expect(dialog.getByText("A tag segue uma branch")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Atualizar mesmo assim" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   // not analysed yet

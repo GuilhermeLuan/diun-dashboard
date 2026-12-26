@@ -25,8 +25,6 @@ export type RowView = {
   excerpt: string | null;
   reasonText: string | null;
   summary: string;
-  releases: string[];
-  notesUrl: string | null;
   running: number | null;
   attention: { outcome: string; detail: string | null } | null;
   actionable: boolean;
@@ -246,8 +244,8 @@ function NotesPanel({ id, row }: { id: string; row: RowView }) {
       </div>
       <div className="flex flex-col gap-4 text-[13px] leading-[18px] lg:w-[300px] lg:shrink-0">
         <div className="flex flex-col gap-1">
-          <span className="font-medium text-muted">Releases lidas</span>
-          <span className={p.releases.length ? "font-mono tracking-[-0.01em]" : "text-muted"}>{p.releases.join(", ") || "nenhuma"}</span>
+          <span className="font-medium text-muted">{p.releasesLabel}</span>
+          <span className={p.releases.length ? "font-mono tracking-[-0.01em]" : "text-muted"}>{p.releases.join(", ") || p.noneLabel}</span>
         </div>
         {p.notesUrl && (
           <div className="flex flex-col items-start gap-1">
@@ -268,11 +266,11 @@ function ConfirmDialog({ row, noBackup, onCancel, onConfirm }: { row: RowView; n
   const breaking = row.verdict === "breaking";
   const id = `t-${row.container}-${row.host}`;
   const meta: [string, React.ReactNode, string?][] = [
-    ["Releases lidas", row.releases.length ? <span className="font-mono tracking-[-0.01em]">{row.releases.slice().reverse().join(", ")}</span> : "nenhuma", "max-md:hidden"],
+    [row.panel.releasesLabel, row.panel.releases.length ? <span className="font-mono tracking-[-0.01em]">{row.panel.releases.slice().reverse().join(", ")}</span> : row.panel.noneLabel, "max-md:hidden"],
     ["Antes de atualizar", noBackup ? "nenhum backup" : "backup de volumes (máx. 2 GB)"],
     ["Se falhar", `volta para ${row.from} e restaura o compose`],
   ];
-  if (row.notesUrl) meta.push(["Notas completas", <a key="l" href={row.notesUrl} target="_blank" rel="noreferrer" className="font-medium [overflow-wrap:anywhere]">{row.notesUrl.replace("https://", "")}</a>]);
+  if (row.panel.notesUrl) meta.push(["Notas completas", <a key="l" href={row.panel.notesUrl} target="_blank" rel="noreferrer" className="font-medium [overflow-wrap:anywhere]">{row.panel.notesUrl.replace("https://", "")}</a>]);
   return (
     <Modal labelledBy={id} onClose={onCancel}>
       <div className="flex flex-col gap-2">
