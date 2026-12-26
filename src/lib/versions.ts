@@ -43,7 +43,10 @@ export type VersionInput = {
   localBuild?: boolean;
 };
 
-/** Order: tag, image label, container probe, ghcr tag pointing at the installed digest. */
+/** A full commit hash in its usual 7 characters; a version tag as it is. */
+export const shortRef = (ref: string) => (/^[0-9a-f]{40}$/i.test(ref) ? ref.slice(0, 7) : ref);
+
+/** Order: tag, image label, container probe, ghcr tag (version or commit) pointing at the installed digest. */
 export async function resolveVersion(input: VersionInput): Promise<{ version: string | null; source: VersionSource | null }> {
   if (looksVersioned(input.tag)) return { version: input.tag, source: "tag" };
   if (!input.labelsIgnored) {
@@ -54,6 +57,8 @@ export async function resolveVersion(input: VersionInput): Promise<{ version: st
   const probed = input.probe ? await input.probe() : null;
   if (probed?.version) return probed;
   const fromDigest = input.digestTag ? await input.digestTag() : null;
+  // an image published under its commit: known by it, like the gluetun probe (AD-017)
+  if (fromDigest && /^[0-9a-f]{40}$/.test(fromDigest)) return { version: shortRef(fromDigest), source: "commit" };
   if (fromDigest) return { version: fromDigest, source: "digest" };
   return { version: null, source: null };
 }
