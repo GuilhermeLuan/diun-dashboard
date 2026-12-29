@@ -21,7 +21,7 @@ docker compose pull && docker compose up -d
 
 CI (`.github/workflows/image.yml`) runs the typecheck and unit tests on every push, then publishes `ghcr.io/guilhermeluan/diun-dashboard` as `latest` and `sha-<short>` from `main`, and `<version>` from `v*` tags. Pin a build with `DASHBOARD_TAG=sha-abc1234` in `.env`; `docker compose up -d --build` still builds locally.
 
-The first start creates the only account from `ADMIN_EMAIL` and `ADMIN_PASSWORD` and refuses to start without them. Sign-up is disabled. Backups land in `~/diun-dashboard/backups`; the two newest per container are kept. When a backup fails (for example over `BACKUP_LIMIT_MB`), the row's "⋯" menu offers "Atualizar sem backup" for that one update.
+The first start creates the only account from `ADMIN_EMAIL` and `ADMIN_PASSWORD` and refuses to start without them. Sign-up is disabled. Backups land in `~/diun-dashboard/backups`; the two newest per container are kept, with no expiry by age. The size limit (measured before compression, 2 GB unless `BACKUP_LIMIT_MB` says otherwise) is changed on the **Configurações** tab, which can also delete every backup on every host. When a backup fails (for example over the limit), the row's "⋯" menu offers "Atualizar sem backup" for that one update.
 
 ## Model for the release notes
 
