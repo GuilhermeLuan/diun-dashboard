@@ -25,7 +25,7 @@ npm audit --audit-level=moderate                          # also a CI gate
 One image runs as two containers that communicate **only through the shared SQLite file** (AD-001):
 
 - **web** (Next.js App Router: `src/app`, `src/components`, `src/server`) is exposed through Traefik and has no Docker socket and no host mounts. It never acts on a container; it writes rows for the runner.
-- **runner** (`src/runner/main.ts`) holds the Docker socket and is the only side that reaches other hosts, over SSH. It is a single loop handling one thing per turn, in this order: queued request, inventory (every 6 h or when asked), host probe (every 5 min), one asked-for re-analysis, pending analyses.
+- **runner** (`src/runner/main.ts`) holds the Docker socket and is the only side that reaches other hosts, over SSH. It is a single loop handling one thing per turn, in this order: asked-for backup clean-up, queued request, inventory (every 6 h or when asked), host probe (every 5 min), one asked-for re-analysis, pending analyses.
 
 `src/lib` holds the rules both sides share. Anything that needs Docker, SSH or host files belongs in `src/runner`.
 
@@ -35,7 +35,7 @@ One image runs as two containers that communicate **only through the shared SQLi
 2. `buildBoard` (`src/lib/candidates.ts`) derives the pending rows from containers, events, analyses and requests on every read; the board is not stored. `loadBoard` (`src/server/board.ts`) loads it and removes dismissed versions. Pages, API routes and the Homepage summary all use this.
 3. `src/runner/analyzer.ts` reads the GitHub releases between two versions and asks the model for a verdict. An analysis is keyed by (`notes_repo`, `from_version`, `to_version`) and normally computed once. A container known only by its commit (gluetun on `latest`, streamystats) is read from the commit messages up to the new image's `revision` label or commit tag instead (`src/runner/registry.ts`, AD-017). `src/lib/analysis.ts` checks the quoted excerpts against the notes.
 4. The browser posts to `/api/updates`, which queues an `update_request`. The runner claims it, runs it, and the row's client component polls until it is `done`. The target and the analysis come from the server's own board, never from the client.
-5. "Já atualizei" and "Analisar de novo" are requests too: keys in the `setting` table that the runner picks up and clears or outdates.
+5. "Já atualizei", "Analisar de novo" and "Limpar backups" are requests too: keys in the `setting` table that the runner picks up and clears or outdates.
 
 ### Concepts that span files
 

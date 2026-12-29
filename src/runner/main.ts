@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
+import { backupLimitMb } from "@/lib/backups";
 import { db, host as hostTable } from "@/lib/db";
 import { logEvent } from "@/lib/logs";
 import { inventoryPending } from "@/server/board";
 import { analyzePending, reanalyzeNext } from "./analyzer";
+import { clearBackups } from "./backups";
 import { runRequest } from "./dispatch";
 import { claimNext, recoverInterrupted } from "./executor";
 import { createRegistry, loadHostsConfig, probeHosts, setReachable } from "./hosts";
@@ -38,9 +40,11 @@ async function main() {
   let lastRefresh = Date.now();
   let lastProbe = Date.now();
   for (;;) {
+    // before a queued update, so the wait on the page is short
+    await clearBackups(db(), registry).catch(failure("backup", "limpeza dos backups falhou"));
     const req = claimNext(db());
     if (req) {
-      await runRequest(db(), hostFor, req, (name) => registry.settings(name), () => refresh([req.host]));
+      await runRequest(db(), hostFor, req, (name) => ({ ...registry.settings(name), backupLimitMb: backupLimitMb(db()) }), () => refresh([req.host]));
       // the request already re-ran the inventory of its host before writing done
       lastRefresh = Date.now();
     } else if (Date.now() - lastRefresh >= SIX_HOURS || inventoryPending(db())) {
