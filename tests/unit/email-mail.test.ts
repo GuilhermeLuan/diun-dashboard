@@ -35,6 +35,9 @@ describe("SMTP failure mapping", () => {
     [{ message: "getaddrinfo ENOTFOUND smtp.exemplo.com" }, "connection"],
     [{ code: "EENVELOPE", responseCode: 550 }, "recipient"],
     [{ message: "550 5.1.1 mailbox unavailable" }, "recipient"],
+    [{ name: "AbortError" }, "connection"],
+    [{ name: "TimeoutError" }, "connection"],
+    [{ code: "EABORT" }, "connection"],
     [new Error("boom"), "other"],
     [null, "other"],
   ])("maps %j to %s", (error, kind) => {
@@ -44,11 +47,28 @@ describe("SMTP failure mapping", () => {
     expect(failure.detail.length).toBeGreaterThan(0);
   });
 
+  test("an aborted send reports the runner-safe timeout message", () => {
+    expect(classifyMailError({ name: "AbortError", code: "EABORT" })).toEqual({
+      kind: "connection", title: "O servidor SMTP não respondeu a tempo.",
+      detail: "O envio foi interrompido para não prender o runner. Confira servidor, porta e segurança.",
+    });
+  });
+
   test("auth failure carries the approved detail", () => {
     expect(classifyMailError({ code: "EAUTH" })).toEqual({
       kind: "auth", title: "O servidor recusou a autenticação.",
       detail: "Confira usuário e senha. Em contas com verificação em duas etapas, use uma senha de app.",
     });
+  });
+
+  test("diagnostic also strips AUTH payloads and encoded forms of the password", () => {
+    const plain = Buffer.from(`\0${config.user}\0${config.password}`).toString("base64");
+    const login = Buffer.from(config.password).toString("base64");
+    const detail = mailErrorDetail({ code: "EAUTH", responseCode: 535, message: `535 failed AUTH PLAIN ${plain} AUTH LOGIN ${login} echoed ${login} ${"A".repeat(40)}` }, config);
+    expect(detail).not.toContain(config.password);
+    expect(detail).not.toContain(plain);
+    expect(detail).not.toContain(login);
+    expect(detail).not.toContain("A".repeat(40));
   });
 
   test("diagnostic strips every occurrence of the SMTP password, collapses newlines and truncates", () => {

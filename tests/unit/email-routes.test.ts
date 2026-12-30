@@ -88,15 +88,13 @@ describe("email settings routes", () => {
     const r = await testPost();
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, message: "Teste enviado para 2 destinatários.", view: { status: "active", lastTest: { ok: true, message: "Teste enviado para 2 destinatários." } } });
-    expect(state.created).toHaveLength(2);
-    for (const options of state.created) {
-      expect(options).toMatchObject({ host: "smtp.exemplo.com", port: 587, secure: false, requireTLS: true, ignoreTLS: false, auth: { user: "avisos@exemplo.com", pass: "segredo-do-smtp" }, tls: { rejectUnauthorized: true } });
-    }
+    expect(state.created).toHaveLength(1);
+    expect(state.created[0]).toMatchObject({ host: "smtp.exemplo.com", port: 587, secure: false, requireTLS: true, ignoreTLS: false, auth: { user: "avisos@exemplo.com", pass: "segredo-do-smtp" }, tls: { rejectUnauthorized: true }, pool: true, maxConnections: 4 });
     expect(state.sent).toHaveLength(2);
     expect(state.sent.map((m) => m.to)).toEqual(["guilherme@pm.me", "alertas@exemplo.com"]);
     expect(state.sent[0]).toMatchObject({ from: { name: "Diun Dashboard", address: "avisos@exemplo.com" }, subject: "Teste de envio · Diun Dashboard" });
     expect((state.sent[0].html as string)).not.toContain("alertas@exemplo.com");
-    expect(state.closed).toBe(2);
+    expect(state.closed).toBe(1);
     expect(await (await route.GET(req("GET"))).json()).toMatchObject({ status: "active", lastTest: { ok: true } });
   });
 

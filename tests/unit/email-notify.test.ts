@@ -1,10 +1,22 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { appLog, container, dismissal, emailNotification, releaseAnalysis, updateEvent, type Db } from "@/lib/db";
 import { saveEmailSettings, type EmailConfig, type EmailMode } from "@/lib/email-settings";
 import type { EmailContent } from "@/lib/email-template";
 import type { SendMail } from "@/lib/mail";
 import { dispatchEmails, MAX_ATTEMPTS, RETRY_DELAY_MS } from "@/runner/email";
 import { addContainer, tempDb } from "../helpers/db";
+
+const mail = vi.hoisted(() => ({ transports: 0, options: [] as unknown[], sent: [] as Record<string, unknown>[], closed: 0 }));
+vi.mock("nodemailer", () => ({
+  createTransport: (options: unknown) => {
+    mail.transports++;
+    mail.options.push(options);
+    return {
+      sendMail: async (message: Record<string, unknown>) => { mail.sent.push(message); },
+      close: () => { mail.closed++; },
+    };
+  },
+}));
 
 const T0 = new Date("2026-12-30T15:00:00Z");
 const T1 = new Date(T0.getTime() + 1_000);
@@ -196,7 +208,7 @@ describe("notification dispatch", () => {
 
   test("removing a recipient cancels only their pending rows; the remaining recipient still gets the queued notice", async () => {
     const db = setup("all", { analysis: null });
-    const fail = Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+    const fail = Object.assign(new Error("550 mailbox unavailable"), { code: "EENVELOPE", responseCode: 550 });
     const r = recorder((call, n) => (n <= 2 ? fail : null));
     expect(await dispatchEmails(db, r.send, T3)).toMatchObject({ queued: 2, failed: 2 });
     saveEmailSettings(db, { ...base, mode: "all", recipients: ["guilherme@pm.me"] }, new Date(T3.getTime() + 1_000));
@@ -282,9 +294,94 @@ describe("notification dispatch", () => {
     const attempted: string[] = [];
     const send: SendMail = async (_config, recipient) => {
       attempted.push(recipient);
-      if (recipient === "guilherme@pm.me") throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+      if (recipient === "guilherme@pm.me") throw Object.assign(new Error("550 mailbox unavailable"), { code: "EENVELOPE", responseCode: 550 });
     };
     expect(await dispatchEmails(db, send, T3)).toEqual({ queued: 2, sent: 1, failed: 1, cancelled: 0 });
     expect(attempted.sort()).toEqual(["alertas@exemplo.com", "guilherme@pm.me"]);
+  });
+
+  test("a dead server aborts the round after one connection/auth attempt and defers every other recipient", async () => {
+    for (const error of [
+      Object.assign(new Error("connect ECONNREFUSED smtp.exemplo.com:587"), { code: "ECONNECTION" }),
+      Object.assign(new Error("535 authentication failed"), { code: "EAUTH", responseCode: 535 }),
+    ]) {
+      const recipients = Array.from({ length: 20 }, (_, i) => `user${i}@exemplo.com`);
+      const db = setup("all", { recipients, analysis: null });
+      const r = recorder(() => error);
+      expect(await dispatchEmails(db, r.send, T3)).toEqual({ queued: 20, sent: 0, failed: 1, cancelled: 0 });
+      expect(r.calls).toHaveLength(1);
+      const rows = notices(db);
+      expect(rows).toHaveLength(20);
+      const due = new Date(T3.getTime() + RETRY_DELAY_MS);
+      expect(rows.find((n) => n.recipient === "user0@exemplo.com")).toMatchObject({ status: "pending", attempts: 1, nextAttemptAt: due });
+      for (const rest of rows.filter((n) => n.recipient !== "user0@exemplo.com")) {
+        expect(rest).toMatchObject({ status: "pending", attempts: 0, nextAttemptAt: due });
+      }
+      expect(await dispatchEmails(db, r.send, new Date(T3.getTime() + 1_000))).toEqual({ queued: 0, sent: 0, failed: 0, cancelled: 0 });
+      expect(r.calls).toHaveLength(1);
+    }
+  });
+
+  test("the round has a total time budget: an aborted send fails the notice and defers the rest", async () => {
+    const db = setup("all", { analysis: null });
+    let aborts = 0;
+    const sent: string[] = [];
+    const send: SendMail = async (_config, recipient, _content, signal) => {
+      sent.push(recipient);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 2_000);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          aborts++;
+          reject(Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "EABORT" }));
+        }, { once: true });
+      });
+    };
+    const started = Date.now();
+    const result = await dispatchEmails(db, send, T3, { budgetMs: 30 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(result).toEqual({ queued: 2, sent: 0, failed: 1, cancelled: 0 });
+    expect(sent).toEqual(["guilherme@pm.me"]);
+    expect(aborts).toBe(1);
+    const due = new Date(T3.getTime() + RETRY_DELAY_MS);
+    const rows = notices(db);
+    expect(rows.find((n) => n.recipient === "guilherme@pm.me")).toMatchObject({ status: "pending", attempts: 1, nextAttemptAt: due });
+    expect(rows.find((n) => n.recipient === "alertas@exemplo.com")).toMatchObject({ status: "pending", attempts: 0, nextAttemptAt: due });
+    expect(db.select().from(appLog).all().some((l) => l.area === "email" && l.message.includes("servidor SMTP não respondeu a tempo"))).toBe(true);
+  });
+
+  test("changing the saved filter discards pending notices from the old filter", async () => {
+    const db = setup("all", { recipients: ["guilherme@pm.me"], analysis: null });
+    await dispatchEmails(db, recorder(() => Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })).send, T3);
+    expect(notices(db)).toMatchObject([{ status: "pending", attempts: 1 }]);
+    saveEmailSettings(db, { ...base, mode: "security", recipients: ["guilherme@pm.me"] }, new Date(T3.getTime() + 1_000));
+    expect(notices(db)).toEqual([]);
+    const r = recorder();
+    expect(await dispatchEmails(db, r.send, new Date(T3.getTime() + RETRY_DELAY_MS + 2_000))).toEqual({ queued: 0, sent: 0, failed: 0, cancelled: 0 });
+    expect(r.calls).toEqual([]);
+  });
+
+  test("a pending notice is cancelled when the analysis stops matching the saved filter", async () => {
+    const db = setup("security", { recipients: ["guilherme@pm.me"], analysis: { security: true, securityExcerpt: "Fixes CVE-1." } });
+    await dispatchEmails(db, recorder(() => Object.assign(new Error("auth"), { code: "EAUTH" })).send, T3);
+    expect(notices(db)).toMatchObject([{ status: "pending", attempts: 1 }]);
+    db.update(releaseAnalysis).set({ security: false, securityExcerpt: null }).run();
+    const r = recorder();
+    expect(await dispatchEmails(db, r.send, new Date(T3.getTime() + RETRY_DELAY_MS + 1))).toMatchObject({ queued: 0, sent: 0, cancelled: 1 });
+    expect(notices(db)).toEqual([]);
+    expect(r.calls).toEqual([]);
+  });
+
+  test("the default runner path reuses one pooled transport for the round and closes it", async () => {
+    mail.transports = 0;
+    mail.options = [];
+    mail.sent = [];
+    mail.closed = 0;
+    const db = setup("all", { analysis: null });
+    expect(await dispatchEmails(db, undefined, T3)).toEqual({ queued: 2, sent: 2, failed: 0, cancelled: 0 });
+    expect(mail.transports).toBe(1);
+    expect(mail.options[0]).toMatchObject({ pool: true, maxConnections: 4 });
+    expect(mail.sent.map((m) => m.to).sort()).toEqual(["alertas@exemplo.com", "guilherme@pm.me"]);
+    expect(mail.closed).toBe(1);
   });
 });

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import { eq } from "drizzle-orm";
-import { setting, type Db } from "@/lib/db";
+import { emailNotification, setting, type Db } from "@/lib/db";
 import { isValidEmail, MAX_RECIPIENTS, normalizeEmail } from "./email-address";
 
 export type EmailMode = "all" | "security" | "breaking";
@@ -229,6 +229,8 @@ export function saveEmailSettings(db: Db, body: unknown, now = new Date()): { ok
   db.transaction((tx) => {
     tx.insert(setting).values({ key: EMAIL_CONFIG_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } }).run();
     tx.delete(setting).where(eq(setting.key, EMAIL_TEST_KEY)).run();
+    // a queued notice belongs to the old filter; it must not be sent after the filter changes
+    if (existing && existing.mode !== config.mode) tx.delete(emailNotification).where(eq(emailNotification.status, "pending")).run();
   });
   return { ok: true, message: "Configuração salva." };
 }
