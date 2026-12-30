@@ -8,6 +8,7 @@ import { analyzePending, reanalyzeNext } from "./analyzer";
 import { clearBackups } from "./backups";
 import { runRequest } from "./dispatch";
 import { claimNext, recoverInterrupted } from "./executor";
+import { dispatchEmails } from "./email";
 import { createRegistry, loadHostsConfig, probeHosts, setReachable } from "./hosts";
 import { runInventories } from "./inventory";
 import { markRollbackReady } from "./rollback";
@@ -55,6 +56,8 @@ async function main() {
       await probeHosts(db(), registry, new Date(), (name) => refresh([name])).catch(failure("host", "sondagem dos hosts falhou"));
       lastProbe = Date.now();
     } else {
+      // notices go before the next wait so new Diun updates and finished analyses reach the inbox promptly
+      await dispatchEmails(db()).catch(failure("email", "envio de avisos falhou"));
       // a row asked for again goes first, one per turn, so the loop sees a queued update before the next one
       if (!(await reanalyzeNext(db()).catch(() => false))) {
         // pick new notices' analyses up between inventories

@@ -2,7 +2,7 @@ import { desc, eq, lt } from "drizzle-orm";
 import { appLog, type Db } from "@/lib/db";
 
 export type Level = "info" | "warn" | "error";
-export type Area = "modelo" | "github" | "analise" | "atualizacao" | "inventario" | "host" | "backup";
+export type Area = "modelo" | "github" | "analise" | "atualizacao" | "inventario" | "host" | "backup" | "email";
 
 const MAX_DETAIL = 2000;
 export const LOG_LIMIT = 200;
