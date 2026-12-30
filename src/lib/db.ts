@@ -105,6 +105,27 @@ export const dismissal = sqliteTable("dismissal", {
 /** Small key/value flags shared by web and runner (e.g. inventory_requested_at). */
 export const setting = sqliteTable("setting", { key: text("key").primaryKey(), value: text("value").notNull() });
 
+/** One e-mail per update and recipient, so a loop or a retry never sends the same notice twice. */
+export const emailNotification = sqliteTable(
+  "email_notification",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    updateKey: text("update_key").notNull(),
+    recipient: text("recipient").notNull(),
+    mode: text("mode").notNull(),
+    container: text("container").notNull(),
+    host: text("host").notNull().default(LOCAL_HOST),
+    status: text("status").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    lastAttemptAt: integer("last_attempt_at", { mode: "timestamp_ms" }),
+    nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" }),
+    sentAt: integer("sent_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("email_notification_update_recipient").on(t.updateKey, t.recipient), index("email_notification_status").on(t.status)],
+);
+
 /** What the runner did and why a step failed, newest first on the Logs tab; pruned after 14 days. */
 export const appLog = sqliteTable("app_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -142,6 +163,12 @@ CREATE TABLE IF NOT EXISTS dismissal (
   unit_key TEXT NOT NULL, to_version TEXT NOT NULL, dismissed_by TEXT NOT NULL, dismissed_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS dismissal_unit_version ON dismissal(unit_key, to_version);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_notification (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, update_key TEXT NOT NULL, recipient TEXT NOT NULL, mode TEXT NOT NULL,
+  container TEXT NOT NULL, host TEXT NOT NULL DEFAULT 'init01', status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT, created_at INTEGER NOT NULL, last_attempt_at INTEGER, next_attempt_at INTEGER, sent_at INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS email_notification_update_recipient ON email_notification(update_key, recipient);
+CREATE INDEX IF NOT EXISTS email_notification_status ON email_notification(status);
 CREATE TABLE IF NOT EXISTS app_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, level TEXT NOT NULL, area TEXT NOT NULL, message TEXT NOT NULL, detail TEXT);
 CREATE INDEX IF NOT EXISTS app_log_at ON app_log(at);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, test } from "vitest";
-import { container, host, openDb, releaseAnalysis, updateRequest } from "@/lib/db";
+import { container, emailNotification, host, openDb, releaseAnalysis, updateRequest } from "@/lib/db";
 
 // the tables as they were before this change
 const OLD = `
@@ -34,6 +34,8 @@ describe("database bootstrap", () => {
     expect(db.select().from(releaseAnalysis).all()).toMatchObject([{ toVersion: "v3.41.0", security: null, securityExcerpt: null }]);
     expect(db.select().from(updateRequest).all()).toMatchObject([{ container: "gluetun", kind: "update", host: "init01", rollbackOf: null, rollbackReady: null, skipBackup: false }]);
     expect(db.select().from(host).all()).toMatchObject([{ name: "init01", reachable: true }]);
+    db.insert(emailNotification).values({ updateKey: "k", recipient: "a@b.co", mode: "security", container: "gluetun", host: "init01", status: "pending", createdAt: new Date(1) }).run();
+    expect(db.select().from(emailNotification).all()).toMatchObject([{ updateKey: "k", status: "pending" }]);
     // opened a second time (web and runner both do) it changes nothing
     const again = openDb(path);
     expect(again.select().from(container).all()).toHaveLength(1);
