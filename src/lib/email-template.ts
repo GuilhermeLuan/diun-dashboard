@@ -72,8 +72,18 @@ export function dashboardUrl(): string {
   return valid(explicit) || (host ? valid(/^https?:\/\//i.test(host) ? host : `https://${host}`) : "");
 }
 
-function shell(config: { tag: string; accent: string; pill: string; title: string; body: string; cta: string; preheader: string }): string {
-  const brand = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td align="left" style="padding:0 0 20px 0;font-size:14px;line-height:20px;font-weight:600;color:#141a21;"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#3b82f6;vertical-align:-1px;margin-right:8px;"></span>Diun Dashboard</td><td align="right" style="padding:0 0 20px 0;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${config.pill};color:${config.accent};font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;">${escapeHtml(config.tag)}</span></td></tr></table>`;
+/** The app icon at `/apple-icon.png`; the blue square is only a fallback when no dashboard URL is configured. */
+function brandIcon(dashboard: string): string {
+  const url = dashboard.replace(/\/+$/, "");
+  if (url) {
+    const src = escapeHtml(`${url}/apple-icon.png`);
+    return `<img src="${src}" width="18" height="18" alt="" style="display:inline-block;width:18px;height:18px;border:0;vertical-align:-4px;margin-right:8px;">`;
+  }
+  return `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#3b82f6;vertical-align:-1px;margin-right:8px;"></span>`;
+}
+
+function shell(config: { tag: string; accent: string; pill: string; title: string; body: string; cta: string; preheader: string; dashboard: string }): string {
+  const brand = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td align="left" style="padding:0 0 20px 0;font-size:14px;line-height:20px;font-weight:600;color:#141a21;">${brandIcon(config.dashboard)}Diun Dashboard</td><td align="right" style="padding:0 0 20px 0;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${config.pill};color:${config.accent};font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;">${escapeHtml(config.tag)}</span></td></tr></table>`;
   return `<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(config.title)}</title></head>
@@ -142,7 +152,7 @@ ${highlight}
   const text = `${textParts.join("\n\n")}${urlLine}\n\n${FOOTER}\nDiun Dashboard\n`;
   return {
     subject,
-    html: shell({ tag: mode.tag, accent: mode.accent, pill: mode.pill, title: mode.heading(title), body, cta: cta(dashboard, "Ver atualização no dashboard"), preheader: summary }),
+    html: shell({ tag: mode.tag, accent: mode.accent, pill: mode.pill, title: mode.heading(title), body, cta: cta(dashboard, "Ver atualização no dashboard"), preheader: summary, dashboard }),
     text,
   };
 }
@@ -154,7 +164,7 @@ export function buildTestEmail(input: { senderName?: string; dashboardUrl?: stri
   const text = `Teste de envio\n\nSe você recebeu este e-mail, o SMTP configurado em Configurações › E-mail no Diun Dashboard está funcionando.\n\nEste é um envio manual de teste; nenhum aviso de atualização foi disparado.${dashboard ? `\n\nAbrir o dashboard: ${dashboard}` : ""}\n\nDiun Dashboard\n`;
   return {
     subject: "Teste de envio · Diun Dashboard",
-    html: shell({ tag: "Teste de envio", accent: "#141a21", pill: "#e3e7eb", title: "Teste de envio", body, cta: cta(dashboard, "Abrir o dashboard"), preheader: "O SMTP configurado está funcionando." }),
+    html: shell({ tag: "Teste de envio", accent: "#141a21", pill: "#e3e7eb", title: "Teste de envio", body, cta: cta(dashboard, "Abrir o dashboard"), preheader: "O SMTP configurado está funcionando.", dashboard }),
     text,
   };
 }

@@ -92,6 +92,17 @@ describe("notification e-mail templates", () => {
     expect(buildTestEmail({ dashboardUrl: "" }).html).not.toContain("Abrir o dashboard");
   });
 
+  test("uses the app icon in the header and falls back to the square without a dashboard URL", () => {
+    const withUrl = buildTestEmail({ dashboardUrl: "https://updates.exemplo.com/" });
+    expect(withUrl.html).toContain('src="https://updates.exemplo.com/apple-icon.png"');
+    expect(withUrl.html).toContain('width="18" height="18" alt=""');
+    expect(withUrl.html).not.toContain("background:#3b82f6");
+    expect(buildNotificationEmail({ ...update, mode: "all", analysis: null }).html).toContain('src="https://updates.exemplo.com/apple-icon.png"');
+    const without = buildTestEmail({ dashboardUrl: "" });
+    expect(without.html).not.toContain("apple-icon.png");
+    expect(without.html).toContain("background:#3b82f6");
+  });
+
   test("escapeHtml covers the five HTML characters", () => {
     expect(escapeHtml(`&<>"'`)).toBe("&amp;&lt;&gt;&quot;&#39;");
   });
