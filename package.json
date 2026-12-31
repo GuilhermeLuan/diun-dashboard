@@ -12,7 +12,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",
